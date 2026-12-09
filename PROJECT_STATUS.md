@@ -1,0 +1,21 @@
+# SuperNotes — Project Status
+
+Last Updated: 2026-12-09
+
+| Phase | Title | Status | Notes / Verification |
+| :--- | :--- | :--- | :--- |
+| **Phase 1** | Foundation, PWA Shell & Database Schema | `Done` | Vite + React + TS + Tailwind v4 + Dexie v1 + Workbox PWA (`4/4` tests) |
+| **Phase 2** | Core Notes, Tags, Version History & Command Palette | `Done` | Duplicate, archive, version snapshots, `Cmd/Ctrl+K` (`6/6` tests) |
+| **Phase 3** | Markdown Studio & Code Blocks Pro | `Done` | CodeMirror 6, KaTeX, checklists, CodeBlockPro, `.md` import/export (`12/12` tests) |
+| **Phase 4** | Diagram Studio (PlantUML & Mermaid) | `Done` | Offline Mermaid, PlantUML encoder + consent + cache (`15/15` tests) |
+| **Phase 5** | Developer Workspace & Code Snippet Manager | `Done` | Projects, tech templates, Snippets, secret scanner (`18/18` tests) |
+| **Phase 6** | Document Studio (PDF, DOCX, MD, TXT) | `Done` | `@media print`, `docx` generator + diagram PNG embed (`20/20` tests) |
+| **Phase 7** | Knowledge Management, Daily Notes & Graph View | `Done` | Backlinks, Related Notes, Daily Notes, Graph, Templates (`22/22` tests) |
+| **Phase 8** | Backup/Restore (JSON & ZIP) & Lazy Loading | `Done` | Full JSON backup/restore, `.zip` MD export, `React.lazy` (`25/25` tests) |
+| **Phase 9** | Image Insertion & Image Management Module | `Done` | Dexie v2 Blob attachments, paste/drag-drop, gallery, resize toolbar (`28/28` tests) |
+| **Phase 10** | Universal Import Center (PDF/DOCX/HTML/RTF/OCR) | `Done` | `pdfjs-dist`, `mammoth`, `turndown`, optional `tesseract.js` OCR (`31/31` tests) |
+| **Phase 11** | Portable Encrypted ZIP, Google Drive & Firebase | `Done` | AES-256-GCM ZIP, Google OAuth + Drive API, optional Firestore sync (`34/34` tests) |
+| **Phase 12** | GitHub Pages Build & `m4gung.github.io` Integration | `Done` | `base: './'`, copied `dist/` to `m4gung.github.io/supernotes/`, searchable card added |
+| **Phase 13** | Nested Folders, Drag-Drop & Expert PDF Import | `Done` | Recursive tree folders, drag-drop notes/folders, PDF layout/table/image extractor + `PdfViewer` (`39/39` tests) |
+| **Phase 14** | Binary JSON Backup & Markdown Folder ZIP Restore | `Done` | `dataBase64` attachments in JSON backup + `restoreMarkdownFolderZip` (`40/40` tests) |
+| **Phase 15** | Unified Document Export Engine (`export-file-prompt`) | `Done` | Shared Document AST, Export Validation, 10 Export Templates, HTML/HTML-ZIP/DOCX/TXT/PDF/JSON |

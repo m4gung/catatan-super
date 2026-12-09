@@ -1,0 +1,9 @@
+/// <reference types="vite/client" />
+
+declare module 'plantuml-encoder' {
+  const plantumlEncoder: {
+    encode: (source: string) => string;
+    decode: (encoded: string) => string;
+  };
+  export default plantumlEncoder;
+}

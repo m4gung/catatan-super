@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <style>
+    .bg { fill: #F59E0B; }
+    .card { fill: #FFFFFF; }
+    .header { fill: #FEF3C7; }
+    .line { fill: #D6D3D1; }
+    @media (prefers-color-scheme: dark) {
+      .card { fill: #1C1C1A; }
+      .header { fill: #3B2F13; }
+      .line { fill: #44403C; }
+    }
+  </style>
+  <rect class="bg" width="512" height="512" rx="112"/>
+  <rect class="card" x="102" y="86" width="308" height="340" rx="40"/>
+  <path class="header" d="M102 126C102 103.909 119.909 86 142 86H370C392.091 86 410 103.909 410 126V170H102V126Z"/>
+  <rect class="line" x="148" y="224" width="216" height="26" rx="13"/>
+  <rect class="line" x="148" y="282" width="172" height="26" rx="13"/>
+  <rect class="bg" x="148" y="340" width="128" height="26" rx="13"/>
+</svg>
