@@ -1,11 +1,17 @@
 import { useRef, useState } from 'react';
-import { Cloud, Download, Lock, RefreshCw, ShieldAlert, Trash2, Upload } from 'lucide-react';
+import { Cloud, Download, FolderSync, Lock, RefreshCw, ShieldAlert, Trash2, Upload } from 'lucide-react';
 import { db } from '@/database/db';
 import {
   createPortableZipBlob,
   downloadPortableZipBackup,
   restorePortableZipBlob,
 } from '@/services/cryptoBackupService';
+import {
+  isTauriRuntime,
+  openBackupFileTauri,
+  pickSyncFolder,
+  writeBlobToSyncFolder,
+} from '@/services/platformFileService';
 import {
   downloadDriveBackup,
   enforceDriveRetention,
@@ -28,8 +34,12 @@ export function CloudBackupSection() {
   const [retention, setRetention] = useState(10);
   const [lastHash, setLastHash] = useState<string | null>(null);
   const [firebaseProjectId, setFirebaseProjectId] = useState('');
+  const [syncFolder, setSyncFolder] = useState<string>(() =>
+    typeof localStorage !== 'undefined' ? (localStorage.getItem('supernotes.syncFolder') ?? '') : ''
+  );
 
   const zipRestoreInputRef = useRef<HTMLInputElement>(null);
+  const isDesktopApp = isTauriRuntime();
 
   const handleConnectGoogleAccount = async () => {
     try {
@@ -147,7 +157,20 @@ export function CloudBackupSection() {
           />
           <button
             type="button"
-            onClick={() => zipRestoreInputRef.current?.click()}
+            onClick={async () => {
+              if (isDesktopApp) {
+                try {
+                  const file = await openBackupFileTauri(['zip', 'enc']);
+                  if (!file) return;
+                  const res = await restorePortableZipBlob(file, passphrase);
+                  setStatus(`Restored ${res.totalRestored} item(s) from portable backup.`);
+                } catch (err) {
+                  setStatus(err instanceof Error ? err.message : 'Restore failed');
+                }
+                return;
+              }
+              zipRestoreInputRef.current?.click();
+            }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 font-medium dark:border-stone-700"
           >
             <Upload className="h-3.5 w-3.5 text-amber-500" />
@@ -161,6 +184,62 @@ export function CloudBackupSection() {
           </p>
         )}
       </div>
+
+      {/* Desktop Multi-Device Sync Folder (Tauri) */}
+      {isDesktopApp && (
+        <div className="space-y-3 rounded-xl border border-stone-200 p-4 text-xs dark:border-stone-800">
+          <div className="flex items-center gap-1.5 font-semibold text-stone-800 dark:text-stone-200">
+            <FolderSync className="h-3.5 w-3.5 text-amber-500" />
+            Desktop Sync Folder (iCloud / Drive / OneDrive / Syncthing)
+          </div>
+          <p className="text-stone-500 dark:text-stone-400">
+            Save portable encrypted backups directly to any cloud-synced folder on this computer so Web, Desktop, and Mobile devices can restore from the same file.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const picked = await pickSyncFolder();
+                if (picked) {
+                  setSyncFolder(picked);
+                  localStorage.setItem('supernotes.syncFolder', picked);
+                  setStatus(`Sync folder set to ${picked}`);
+                }
+              }}
+              className="rounded-lg border border-stone-300 px-3 py-1.5 font-medium dark:border-stone-700"
+            >
+              {syncFolder ? 'Change Sync Folder' : 'Choose Sync Folder'}
+            </button>
+            {syncFolder && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const { blob, encrypted } = await createPortableZipBlob(passphrase);
+                    const ext = encrypted ? 'snbackup.enc' : 'zip';
+                    const savedPath = await writeBlobToSyncFolder(
+                      syncFolder,
+                      blob,
+                      `supernotes-sync-latest.${ext}`
+                    );
+                    setStatus(`Saved multi-device sync backup to ${savedPath}`);
+                  } catch (err) {
+                    setStatus(err instanceof Error ? err.message : 'Sync folder save failed');
+                  }
+                }}
+                className="rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-white hover:bg-amber-600"
+              >
+                Sync Now to Folder
+              </button>
+            )}
+          </div>
+          {syncFolder && (
+            <p className="truncate font-mono text-[11px] text-stone-500 dark:text-stone-400">
+              {syncFolder}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Google Account & Drive */}
       <div className="space-y-3 rounded-xl border border-stone-200 p-4 text-xs dark:border-stone-800">

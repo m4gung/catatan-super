@@ -111,4 +111,36 @@ describe('Phase 8: Backup, Restore & ZIP Export', () => {
     expect(notes[0].content).toContain('attachment://');
     expect(await db.attachments.count()).toBe(1);
   });
+
+  it('preserves nested folder and subfolder hierarchy across Markdown ZIP export & restore', async () => {
+    const root = await folderRepository.create('Engineering', null);
+    const child = await folderRepository.create('Backend', root.id);
+    const grand = await folderRepository.create('API', child.id);
+
+    await noteRepository.create({
+      title: 'Endpoints',
+      content: '# API Spec',
+      folderId: grand.id,
+    });
+
+    const zip = await buildMarkdownFolderZip();
+    expect(zip.file('Engineering/Backend/API/Endpoints.md')).toBeTruthy();
+
+    const bytes = await zip.generateAsync({ type: 'uint8array' });
+    await db.notes.clear();
+    await db.folders.clear();
+
+    await restoreMarkdownFolderZip(new Blob([bytes as BlobPart], { type: 'application/zip' }));
+
+    const restoredFolders = await db.folders.toArray();
+    const restoredRoot = restoredFolders.find((f) => f.name === 'Engineering');
+    const restoredChild = restoredFolders.find((f) => f.name === 'Backend');
+    const restoredGrand = restoredFolders.find((f) => f.name === 'API');
+    expect(restoredRoot?.parentId).toBeNull();
+    expect(restoredChild?.parentId).toBe(restoredRoot?.id);
+    expect(restoredGrand?.parentId).toBe(restoredChild?.id);
+
+    const restoredNotes = await noteRepository.getAllActive();
+    expect(restoredNotes[0].folderId).toBe(restoredGrand?.id);
+  });
 });

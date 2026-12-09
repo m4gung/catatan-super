@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '@/database/db';
 import { sanitizeFilename } from '@/services/diagramExportService';
 import { triggerBlobDownload } from '@/services/documentExportService';
+import { getRuntimePlatform, type RuntimePlatform } from '@/services/platformFileService';
 import { inferImageMimeType } from '@/services/imageService';
 import { titleFromFilename } from '@/services/markdownService';
 import type {
@@ -37,6 +38,7 @@ export interface SerializedAttachment {
 export interface SuperNotesBackupBundle {
   app: 'SuperNotes';
   schemaVersion: 1;
+  sourcePlatform?: RuntimePlatform;
   exportedAt: number;
   data: {
     notes: Note[];
@@ -144,6 +146,7 @@ export async function createFullBackupBundle(): Promise<SuperNotesBackupBundle> 
   return {
     app: 'SuperNotes',
     schemaVersion: 1,
+    sourcePlatform: getRuntimePlatform(),
     exportedAt: Date.now(),
     data: {
       notes,
@@ -315,19 +318,57 @@ export async function restoreFullBackupJson(
   return { importedNotes, skippedDuplicates, totalRestored };
 }
 
+function buildFolderPathMap(folders: Folder[]): Map<string, string> {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const cache = new Map<string, string>();
+
+  const resolvePath = (folderId: string, seen = new Set<string>()): string => {
+    if (cache.has(folderId)) return cache.get(folderId)!;
+    const folder = byId.get(folderId);
+    if (!folder) return 'Uncategorized';
+    const safeName = sanitizeFilename(folder.name);
+    if (!folder.parentId || seen.has(folder.parentId) || !byId.has(folder.parentId)) {
+      cache.set(folderId, safeName);
+      return safeName;
+    }
+    seen.add(folderId);
+    const parentPath = resolvePath(folder.parentId, seen);
+    const full = `${parentPath}/${safeName}`;
+    cache.set(folderId, full);
+    return full;
+  };
+
+  for (const f of folders) {
+    resolvePath(f.id);
+  }
+  return cache;
+}
+
 export async function buildMarkdownFolderZip(): Promise<JSZip> {
   const [notes, folders, attachments] = await Promise.all([
     db.notes.toArray(),
     db.folders.toArray(),
     db.attachments.toArray(),
   ]);
-  const folderMap = new Map(folders.map((f) => [f.id, sanitizeFilename(f.name)]));
+  const folderPathMap = buildFolderPathMap(folders);
   const attMap = new Map(attachments.map((a) => [a.id, a]));
   const zip = new JSZip();
 
+  // Ensure empty folders/subfolders are also preserved in the archive
+  for (const folder of folders) {
+    const folderPath = folderPathMap.get(folder.id);
+    if (folderPath) {
+      zip.folder(folderPath);
+    }
+  }
+
   for (const note of notes) {
     if (note.deletedAt !== null) continue;
-    const folderName = note.folderId ? folderMap.get(note.folderId) ?? 'Uncategorized' : 'Quick-Notes';
+    const folderPath = note.folderId
+      ? (folderPathMap.get(note.folderId) ?? 'Uncategorized')
+      : 'Quick-Notes';
+    const depth = folderPath.split('/').filter(Boolean).length;
+    const relPrefix = '../'.repeat(depth);
     const fileName = `${sanitizeFilename(note.title || 'untitled')}.md`;
     let mdContent = note.content;
 
@@ -350,11 +391,14 @@ export async function buildMarkdownFolderZip(): Promise<JSZip> {
         } else if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
           zip.file(`attachments/${safeAttName}`, raw as ArrayBuffer);
         }
-        mdContent = mdContent.replaceAll(`attachment://${attId}`, `../attachments/${safeAttName}`);
+        mdContent = mdContent.replaceAll(
+          `attachment://${attId}`,
+          `${relPrefix}attachments/${safeAttName}`
+        );
       }
     }
 
-    zip.file(`${folderName}/${fileName}`, mdContent);
+    zip.file(`${folderPath}/${fileName}`, mdContent);
   }
 
   return zip;
@@ -418,13 +462,52 @@ export async function restoreMarkdownFolderZip(
     }
   }
 
-  // 2. Restore folders & Markdown notes
+  // 2. Restore nested folders & Markdown notes
   const existingFolders = await db.folders.toArray();
-  const folderByName = new Map<string, string>(
-    existingFolders.map((f) => [f.name.trim().toLowerCase(), f.id])
+  const existingPathMap = buildFolderPathMap(existingFolders);
+  const folderByPath = new Map<string, string>(
+    Array.from(existingPathMap.entries()).map(([id, p]) => [p.toLowerCase(), id])
   );
   const foldersToAdd: Folder[] = [];
   const notesToAdd: Note[] = [];
+
+  const ensureFolderChain = (segments: string[]): string | null => {
+    if (segments.length === 0) return null;
+    if (segments.length === 1 && segments[0].toLowerCase() === 'quick-notes') return null;
+
+    let parentId: string | null = null;
+    let currentPath = '';
+    for (const seg of segments) {
+      currentPath = currentPath ? `${currentPath}/${seg}` : seg;
+      const key = currentPath.toLowerCase();
+      if (folderByPath.has(key)) {
+        parentId = folderByPath.get(key)!;
+      } else {
+        const newId = uuidv4();
+        folderByPath.set(key, newId);
+        foldersToAdd.push({
+          id: newId,
+          name: seg,
+          parentId,
+          projectId: null,
+          sortOrder: existingFolders.length + foldersToAdd.length,
+          createdAt: now,
+          updatedAt: now,
+        });
+        parentId = newId;
+      }
+    }
+    return parentId;
+  };
+
+  // Restore explicit directory entries (including empty subfolders)
+  for (const dirEntry of Object.values(zip.files).filter((f) => f.dir)) {
+    if (dirEntry.name.includes('..') || dirEntry.name.startsWith('/')) continue;
+    const segments = dirEntry.name.split('/').filter(Boolean);
+    if (segments.length === 0) continue;
+    if (segments[0].toLowerCase() === 'attachments') continue;
+    ensureFolderChain(segments);
+  }
 
   for (const entry of entries) {
     if (entry.name.includes('..') || entry.name.startsWith('/')) continue;
@@ -432,32 +515,12 @@ export async function restoreMarkdownFolderZip(
 
     const parts = entry.name.split('/').filter(Boolean);
     const fileName = parts.pop() || 'Untitled.md';
-    const folderName = parts.length > 0 ? parts[parts.length - 1] : null;
-
-    let folderId: string | null = null;
-    if (folderName && folderName.toLowerCase() !== 'quick-notes') {
-      const key = folderName.trim().toLowerCase();
-      if (folderByName.has(key)) {
-        folderId = folderByName.get(key)!;
-      } else {
-        folderId = uuidv4();
-        folderByName.set(key, folderId);
-        foldersToAdd.push({
-          id: folderId,
-          name: folderName,
-          parentId: null,
-          projectId: null,
-          sortOrder: existingFolders.length + foldersToAdd.length,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-    }
+    const folderId = ensureFolderChain(parts);
 
     let content = await entry.async('string');
-    // Rewrite ../attachments/<file> or attachments/<file> to attachment://<id>
+    // Rewrite ../attachments/<file>, ../../attachments/<file>, or attachments/<file> to attachment://<id>
     content = content.replace(
-      /\((?:\.\.\/)?(attachments\/([^)\s]+))\)/g,
+      /\((?:\.\.\/)*(attachments\/([^)\s]+))\)/g,
       (_full, fullPath: string, baseFile: string) => {
         const mappedId = attachmentPathToId.get(fullPath) ?? attachmentPathToId.get(baseFile);
         return mappedId ? `(attachment://${mappedId})` : `(${fullPath})`;

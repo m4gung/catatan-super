@@ -5,6 +5,8 @@ node_modules/
 dist/
 dist-ssr/
 *.tsbuildinfo
+src-tauri/target/
+src-tauri/gen/
 
 # Vite / Test / Coverage
 .vite/
@@ -27,3 +29,4 @@ npm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 .idea/
+*-lock.json

@@ -18,6 +18,7 @@ import {
   WidthType,
 } from 'docx';
 import { db } from '@/database/db';
+import { saveBlobCrossPlatform } from '@/services/platformFileService';
 import { sanitizeFilename, svgToPngBlob } from '@/services/diagramExportService';
 import {
   parseMarkdownToDocumentAst,
@@ -441,14 +442,7 @@ export async function generateDocxBlob(options: ExportDocumentOptions): Promise<
 }
 
 export function triggerBlobDownload(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  void saveBlobCrossPlatform(blob, fileName);
 }
 
 export async function downloadDocx(options: ExportDocumentOptions): Promise<void> {

@@ -19,3 +19,7 @@ Last Updated: 2026-12-09
 | **Phase 13** | Nested Folders, Drag-Drop & Expert PDF Import | `Done` | Recursive tree folders, drag-drop notes/folders, PDF layout/table/image extractor + `PdfViewer` (`39/39` tests) |
 | **Phase 14** | Binary JSON Backup & Markdown Folder ZIP Restore | `Done` | `dataBase64` attachments in JSON backup + `restoreMarkdownFolderZip` (`40/40` tests) |
 | **Phase 15** | Unified Document Export Engine (`export-file-prompt`) | `Done` | Shared Document AST, Export Validation, 10 Export Templates, HTML/HTML-ZIP/DOCX/TXT/PDF/JSON |
+| **Phase 16** | Tauri v2 Desktop Foundation (macOS, Windows, Linux) | `Done` | `src-tauri/` Rust host, `dialog`/`fs`/`opener` plugins, native icons, `tauri:dev` & `tauri:build` |
+| **Phase 17** | Cross-Platform Multi-Device Backup & Sync | `Done` | `platformFileService` (Web/Desktop/Mobile I/O), `sourcePlatform` manifest, Desktop Sync Folder (iCloud/Drive/OneDrive/Syncthing) |
+| **Phase 18** | Multi-OS Desktop CI/CD Pipeline | `Done` | `.github/workflows/release-desktop.yml` for macOS Universal, Windows (`.msi`/`.exe`), Linux (`.AppImage`/`.deb`) |
+| **Phase 19** | Mobile Apps (Android & iOS) | `Planned` | Next after Desktop: Tauri v2 Mobile (`tauri android init` / `tauri ios init`), safe-area insets, APK/AAB & IPA |
