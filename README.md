@@ -18,6 +18,8 @@ An offline-first, cross-platform **Personal Notes & Developer Knowledge Manageme
 
 Prebuilt installers (when pushed to `releases/` or via GitHub Releases):
 - **macOS (Apple Silicon)**: [SuperNotes_0.1.0_aarch64.dmg](./releases/desktop/SuperNotes_0.1.0_aarch64.dmg)
+- **Android (Universal APK)**: [SuperNotes_0.1.0_universal-unsigned.apk](./releases/mobile/SuperNotes_0.1.0_universal-unsigned.apk) *(enable "Install unknown apps" or sign with your keystore for Play Store release)*
+- **iOS**: Xcode project generated at `src-tauri/gen/apple/supernotes.xcodeproj` (run `npm run tauri:ios:dev` or open in Xcode to run on Simulator / sign for device).
 - **Windows (`.msi` / `.exe`) & Linux (`.AppImage` / `.deb`)**: Generated automatically via [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) on GitHub Releases (`v*` tag or manual `workflow_dispatch`).
 - **Web PWA**: Hosted on GitHub Pages (`m4gung.github.io/supernotes/`) and installable offline directly from Chrome, Edge, or Safari.
 

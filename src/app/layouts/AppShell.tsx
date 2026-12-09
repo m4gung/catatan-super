@@ -141,6 +141,7 @@ export function AppShell() {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
+        style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}
         className="no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 py-1 backdrop-blur-md md:hidden"
       >
         <button

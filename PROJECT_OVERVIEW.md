@@ -57,5 +57,5 @@ npm run tauri:dev    # Launch Tauri Desktop app in dev mode (macOS/Windows/Linux
 npm run tauri:build  # Build native Desktop installer (.dmg, .msi/.exe, .AppImage/.deb)
 ```
 - **GitHub Pages (`m4gung.github.io/supernotes/`)**: Build `dist/` via `npm run build` and copy its contents to `/Users/agungmaulana/Projects/MY-PROJECTS/m4gung.github.io/supernotes/`.
-- **Desktop Installers (`releases/desktop/`)**: `npm run tauri:build` outputs `.app` and `.dmg` in `src-tauri/target/release/bundle/`. Distributable installers are stored in `releases/desktop/` (e.g. `SuperNotes_0.1.0_aarch64.dmg`) so they can be pushed to Git without committing `src-tauri/target/`.
+- **Desktop & Mobile Installers (`releases/`)**: `npm run tauri:build` outputs macOS `.app`/`.dmg` (`releases/desktop/SuperNotes_0.1.0_aarch64.dmg`); `npm run tauri:android:build -- --apk` outputs the Android APK (`releases/mobile/SuperNotes_0.1.0_universal-unsigned.apk`); `npm run tauri:ios:init` generates `src-tauri/gen/apple/supernotes.xcodeproj` for iOS.
 - **Multi-OS Desktop Releases**: Tag a release (`v*`) or trigger `.github/workflows/release-desktop.yml` in GitHub Actions to build macOS Universal, Windows (`.msi`/`.exe`), and Linux (`.AppImage`/`.deb`) installers.
