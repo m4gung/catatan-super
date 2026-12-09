@@ -1,3 +1,9 @@
+import {
+  createFullBackupBundle,
+  restoreFullBackupJson,
+  type RestoreMode,
+  type RestoreSummary,
+} from '@/services/backupService';
 import type { Note } from '@/types/entities';
 
 export interface FirebaseSyncConfig {
@@ -5,6 +11,86 @@ export interface FirebaseSyncConfig {
   apiKey: string;
   userId: string;
   idToken: string;
+}
+
+export interface StoredFirebaseSession {
+  userId: string;
+  idToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  email: string;
+}
+
+export type FirebaseAutoBackupMode = 'off' | 'on-change' | 'daily' | 'weekly';
+
+export interface FirebaseAutoBackupState {
+  mode: FirebaseAutoBackupMode;
+  lastBackupAt: number | null;
+  lastError: string | null;
+}
+
+const FB_SESSION_KEY = 'supernotes.fbSession';
+const FB_AUTO_BACKUP_KEY = 'supernotes.fbAutoBackup';
+
+export function loadStoredFirebaseSession(): StoredFirebaseSession | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(FB_SESSION_KEY);
+    return raw ? (JSON.parse(raw) as StoredFirebaseSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredFirebaseSession(session: StoredFirebaseSession | null): void {
+  if (typeof localStorage === 'undefined') return;
+  if (session) {
+    localStorage.setItem(FB_SESSION_KEY, JSON.stringify(session));
+  } else {
+    localStorage.removeItem(FB_SESSION_KEY);
+  }
+}
+
+export function loadFirebaseAutoBackupState(): FirebaseAutoBackupState {
+  if (typeof localStorage === 'undefined') {
+    return { mode: 'off', lastBackupAt: null, lastError: null };
+  }
+  try {
+    const raw = localStorage.getItem(FB_AUTO_BACKUP_KEY);
+    if (!raw) return { mode: 'off', lastBackupAt: null, lastError: null };
+    return {
+      mode: 'off',
+      lastBackupAt: null,
+      lastError: null,
+      ...(JSON.parse(raw) as Partial<FirebaseAutoBackupState>),
+    };
+  } catch {
+    return { mode: 'off', lastBackupAt: null, lastError: null };
+  }
+}
+
+export function saveFirebaseAutoBackupState(state: FirebaseAutoBackupState): void {
+  if (typeof localStorage === 'undefined') return;
+  localStorage.setItem(FB_AUTO_BACKUP_KEY, JSON.stringify(state));
+}
+
+export function isFirebaseAutoBackupDue(
+  mode: FirebaseAutoBackupMode,
+  lastBackupAt: number | null,
+  now = Date.now()
+): boolean {
+  if (mode === 'off' || mode === 'on-change') return false;
+  if (!lastBackupAt) return true;
+  const intervalMs = mode === 'daily' ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+  return now - lastBackupAt >= intervalMs;
+}
+
+export interface FirebaseAuthSession {
+  localId: string;
+  idToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  email: string;
 }
 
 export interface SyncConflict {
@@ -27,6 +113,104 @@ export function resolveConflictByVersion(local: Note, remote: Note): Note {
   if (remote.version > local.version) return remote;
   if (local.version > remote.version) return local;
   return remote.updatedAt > local.updatedAt ? remote : local;
+}
+
+export async function signInFirebaseEmailPassword(
+  apiKey: string,
+  email: string,
+  password: string,
+  mode: 'signIn' | 'signUp' = 'signIn'
+): Promise<FirebaseAuthSession> {
+  const endpoint = mode === 'signUp' ? 'accounts:signUp' : 'accounts:signInWithPassword';
+  const url = `https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+  });
+  const data = (await res.json()) as {
+    localId?: string;
+    idToken?: string;
+    refreshToken?: string;
+    expiresIn?: string;
+    email?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || !data.idToken || !data.localId) {
+    throw new Error(data.error?.message ?? `Firebase Auth failed (${res.status})`);
+  }
+  const expiresInSec = Number(data.expiresIn ?? '3600');
+  return {
+    localId: data.localId,
+    idToken: data.idToken,
+    refreshToken: data.refreshToken,
+    expiresAt: Date.now() + expiresInSec * 1000,
+    email: data.email ?? email,
+  };
+}
+
+export async function refreshFirebaseIdToken(
+  apiKey: string,
+  refreshToken: string
+): Promise<{ idToken: string; refreshToken: string; expiresAt: number }> {
+  const url = `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(refreshToken)}`,
+  });
+  const data = (await res.json()) as {
+    id_token?: string;
+    refresh_token?: string;
+    expires_in?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || !data.id_token) {
+    throw new Error(data.error?.message ?? `Firebase token refresh failed (${res.status})`);
+  }
+  const expiresInSec = Number(data.expires_in ?? '3600');
+  return {
+    idToken: data.id_token,
+    refreshToken: data.refresh_token ?? refreshToken,
+    expiresAt: Date.now() + expiresInSec * 1000,
+  };
+}
+
+export async function signInFirebaseWithGoogleAccessToken(
+  apiKey: string,
+  googleAccessToken: string,
+  requestUri = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
+): Promise<FirebaseAuthSession> {
+  const url = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      postBody: `access_token=${encodeURIComponent(googleAccessToken)}&providerId=google.com`,
+      requestUri,
+      returnIdpCredential: true,
+      returnSecureToken: true,
+    }),
+  });
+  const data = (await res.json()) as {
+    localId?: string;
+    idToken?: string;
+    refreshToken?: string;
+    expiresIn?: string;
+    email?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || !data.idToken || !data.localId) {
+    throw new Error(data.error?.message ?? `Firebase Google Sign-In failed (${res.status})`);
+  }
+  const expiresInSec = Number(data.expiresIn ?? '3600');
+  return {
+    localId: data.localId,
+    idToken: data.idToken,
+    refreshToken: data.refreshToken,
+    expiresAt: Date.now() + expiresInSec * 1000,
+    email: data.email ?? 'google-user',
+  };
 }
 
 /**
@@ -56,4 +240,85 @@ export async function pushNoteToFirestore(
   if (!res.ok) {
     throw new Error(`Firestore sync failed (${res.status})`);
   }
+}
+
+/**
+ * Backs up the full SuperNotes bundle (notes, folders, diagrams, snippets, attachments)
+ * to Firestore under users/{userId}/backups/latest.
+ */
+export async function backupToFirebase(cfg: FirebaseSyncConfig): Promise<{ noteCount: number }> {
+  const bundle = await createFullBackupBundle();
+  const payloadJson = JSON.stringify(bundle);
+  const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/users/${cfg.userId}/backups/latest?key=${encodeURIComponent(cfg.apiKey)}`;
+
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.idToken}`,
+    },
+    body: JSON.stringify({
+      fields: {
+        app: { stringValue: 'SuperNotes' },
+        exportedAt: { integerValue: String(bundle.exportedAt) },
+        noteCount: { integerValue: String(bundle.data.notes.length) },
+        payloadJson: { stringValue: payloadJson },
+      },
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Firebase backup upload failed (${res.status})`);
+  }
+  return { noteCount: bundle.data.notes.length };
+}
+
+export async function getValidFirebaseSyncConfig(): Promise<FirebaseSyncConfig | null> {
+  if (typeof localStorage === 'undefined') return null;
+  const projectId = (localStorage.getItem('supernotes.fbProjectId') ?? '').trim();
+  const apiKey = (localStorage.getItem('supernotes.fbApiKey') ?? '').trim();
+  const session = loadStoredFirebaseSession();
+  if (!projectId || !apiKey || !session) return null;
+
+  const isExpired =
+    typeof session.expiresAt === 'number' && Date.now() > session.expiresAt - 60_000;
+  if (!isExpired) {
+    return { projectId, apiKey, userId: session.userId, idToken: session.idToken };
+  }
+  if (!session.refreshToken) return null;
+
+  const refreshed = await refreshFirebaseIdToken(apiKey, session.refreshToken);
+  const updated: StoredFirebaseSession = {
+    ...session,
+    idToken: refreshed.idToken,
+    refreshToken: refreshed.refreshToken,
+    expiresAt: refreshed.expiresAt,
+  };
+  saveStoredFirebaseSession(updated);
+  return { projectId, apiKey, userId: updated.userId, idToken: updated.idToken };
+}
+
+/**
+ * Restores the full SuperNotes bundle from Firestore users/{userId}/backups/latest.
+ */
+export async function restoreFromFirebase(
+  cfg: FirebaseSyncConfig,
+  mode: RestoreMode = 'merge-skip'
+): Promise<RestoreSummary> {
+  const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/users/${cfg.userId}/backups/latest?key=${encodeURIComponent(cfg.apiKey)}`;
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${cfg.idToken}`,
+    },
+  });
+  if (!res.ok) {
+    throw new Error(`Firebase restore failed (${res.status})`);
+  }
+  const doc = (await res.json()) as {
+    fields?: { payloadJson?: { stringValue?: string } };
+  };
+  const payloadJson = doc.fields?.payloadJson?.stringValue;
+  if (!payloadJson) {
+    throw new Error('No SuperNotes backup found in Firestore.');
+  }
+  return restoreFullBackupJson(payloadJson, mode);
 }

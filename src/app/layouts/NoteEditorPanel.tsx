@@ -17,6 +17,7 @@ import {
   Minimize2,
   Pin,
   RotateCcw,
+  Sparkles,
   Star,
   Trash2,
   Type,
@@ -28,6 +29,7 @@ import { RichTextEditor, type RichTextEditorHandle } from '@/components/editor/R
 import { MarkdownPreview } from '@/components/markdown/MarkdownPreview';
 import { db } from '@/database/db';
 import { attachmentRepository, noteRepository, versionRepository } from '@/database/repositories';
+import { AiAssistantPanel } from '@/features/ai/AiAssistantPanel';
 import { ImageInsertModal } from '@/features/attachments/ImageInsertModal';
 import { NoteMetadataBar } from '@/features/notes/NoteMetadataBar';
 import { VersionHistoryModal } from '@/features/notes/VersionHistoryModal';
@@ -57,6 +59,7 @@ export function NoteEditorPanel() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showImageModal, setShowImageModal] = useState(false);
   const [isOutlineOpen, setIsOutlineOpen] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
   const [showToolbar, setShowToolbar] = useState<boolean>(() => {
     if (typeof localStorage === 'undefined') return true;
     return localStorage.getItem('supernotes.showToolbar') !== 'false';
@@ -355,6 +358,23 @@ export function NoteEditorPanel() {
         </div>
 
         <div className="flex items-center gap-1">
+          {!isTrashed && (
+            <button
+              type="button"
+              title="SuperNotes AI Assistant"
+              aria-label="Toggle AI assistant"
+              onClick={() => setIsAiOpen((v) => !v)}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors',
+                isAiOpen
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+              )}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">AI</span>
+            </button>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -567,6 +587,9 @@ export function NoteEditorPanel() {
                   value={content}
                   readOnly={isTrashed}
                   fontSize={settings.fontSize}
+                  liveMarkdownShortcuts={settings.liveMarkdownShortcuts ?? true}
+                  autoPairBrackets={settings.autoPairBrackets ?? true}
+                  enableSlashCommands={settings.enableSlashCommands ?? true}
                   onChange={(next) => {
                     setContent(next);
                     scheduleAutosave(note.id, title, next);
@@ -615,6 +638,23 @@ export function NoteEditorPanel() {
           </div>
         </div>
       </div>
+
+      {isAiOpen && !isTrashed && (
+        <AiAssistantPanel
+          noteTitle={title}
+          noteContent={content}
+          onInsertOutput={(snippet) => {
+            const next = `${content}${snippet}`;
+            setContent(next);
+            scheduleAutosave(note.id, title, next);
+          }}
+          onReplaceNote={(next) => {
+            setContent(next);
+            scheduleAutosave(note.id, title, next);
+          }}
+          onClose={() => setIsAiOpen(false)}
+        />
+      )}
 
       {isOutlineOpen && (
         <aside

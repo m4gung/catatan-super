@@ -21,6 +21,32 @@ export interface BackupPolicyConfig {
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 
+export async function ensureGoogleGsiLoaded(): Promise<void> {
+  const win = window as unknown as {
+    google?: { accounts?: { oauth2?: unknown } };
+  };
+  if (win.google?.accounts?.oauth2) return;
+
+  await new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Failed to load Google Sign-In script.')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () =>
+      reject(new Error('Failed to load Google Identity Services. Check your internet connection.'));
+    document.head.appendChild(script);
+  });
+}
+
 export async function requestGoogleToken(
   clientId: string,
   scope: string
@@ -28,6 +54,7 @@ export async function requestGoogleToken(
   if (!clientId.trim()) {
     throw new Error('Google OAuth Client ID is required in Settings.');
   }
+  await ensureGoogleGsiLoaded();
   const googleObj = (window as unknown as {
     google?: {
       accounts?: {
@@ -44,7 +71,7 @@ export async function requestGoogleToken(
 
   if (!googleObj?.accounts?.oauth2) {
     throw new Error(
-      'Google Identity Services script is not loaded. Add https://accounts.google.com/gsi/client or connect while online.'
+      'Google Identity Services script is unavailable.'
     );
   }
 

@@ -162,5 +162,8 @@ export interface AppSettings {
   defaultExportFormat: 'md' | 'pdf' | 'docx';
   plantumlServerUrl: string;
   plantumlExternalConsent: boolean;
+  liveMarkdownShortcuts?: boolean;
+  autoPairBrackets?: boolean;
+  enableSlashCommands?: boolean;
   updatedAt: number;
 }

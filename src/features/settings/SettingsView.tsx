@@ -9,6 +9,7 @@ import {
   type RestoreMode,
 } from '@/services/backupService';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { AiSettingsSection } from '@/features/ai/AiSettingsSection';
 import { CloudBackupSection } from '@/features/settings/CloudBackupSection';
 import { cn } from '@/utils/cn';
 import type { ThemeMode } from '@/types/entities';
@@ -327,7 +328,55 @@ export function SettingsView() {
               <option value="full">Full Width</option>
             </select>
           </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <label htmlFor="live-md-shortcuts" className="text-sm text-[var(--text-secondary)]">
+              Obsidian-style Live Markdown Shortcuts (Rich mode)
+            </label>
+            <input
+              id="live-md-shortcuts"
+              type="checkbox"
+              checked={settings.liveMarkdownShortcuts ?? true}
+              onChange={(e) =>
+                void updateSettings({ liveMarkdownShortcuts: e.target.checked })
+              }
+              className="h-4 w-4 accent-[var(--accent-primary)]"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <label htmlFor="auto-pair-brackets" className="text-sm text-[var(--text-secondary)]">
+              Auto-Pair Brackets &amp; Quotes (Rich mode)
+            </label>
+            <input
+              id="auto-pair-brackets"
+              type="checkbox"
+              checked={settings.autoPairBrackets ?? true}
+              onChange={(e) =>
+                void updateSettings({ autoPairBrackets: e.target.checked })
+              }
+              className="h-4 w-4 accent-[var(--accent-primary)]"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <label htmlFor="enable-slash-commands" className="text-sm text-[var(--text-secondary)]">
+              Enable Slash Commands (/)
+            </label>
+            <input
+              id="enable-slash-commands"
+              type="checkbox"
+              checked={settings.enableSlashCommands ?? true}
+              onChange={(e) =>
+                void updateSettings({ enableSlashCommands: e.target.checked })
+              }
+              className="h-4 w-4 accent-[var(--accent-primary)]"
+            />
+          </div>
         </section>
+
+        {/* Universal AI Hub */}
+        <AiSettingsSection />
 
         {/* PlantUML Privacy & Server */}
         <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-stone-900">

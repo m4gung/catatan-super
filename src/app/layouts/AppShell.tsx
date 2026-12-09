@@ -7,6 +7,7 @@ import { NotesListPanel } from './NotesListPanel';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from '@/components/common/CommandPalette';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { useFirebaseAutoBackup } from '@/hooks/useFirebaseAutoBackup';
 import { TemplateCenterModal } from '@/features/templates/TemplateCenterModal';
 import { ImportCenterModal } from '@/features/import-center/ImportCenterModal';
 
@@ -58,6 +59,7 @@ export function AppShell() {
   } = useAppStore();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   useKeyboardShortcuts();
+  useFirebaseAutoBackup();
 
   useEffect(() => {
     if (!mobileDrawerOpen) return;

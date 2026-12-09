@@ -18,6 +18,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultExportFormat: 'md',
   plantumlServerUrl: '',
   plantumlExternalConsent: false,
+  liveMarkdownShortcuts: true,
+  autoPairBrackets: true,
+  enableSlashCommands: true,
   updatedAt: Date.now(),
 };
 
