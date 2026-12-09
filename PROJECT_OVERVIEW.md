@@ -13,7 +13,8 @@
 
 ## 2. Core Modules
 1. **Smart Notes & Nested Folders**: CRUD, recursive nested folders, drag-and-drop notes/folders, pin, favorite, archive, soft-delete/restore (Trash), duplicate, `#tags`, autosave, version history, word/char count.
-2. **Markdown Studio**: CodeMirror 6 + Live Preview + Split View + Full-Screen (`F11` / shortcut), accurate line-mapped interactive checklists, selection-preserving formatting toolbar, Code Blocks Pro (language badge, line numbers, 1-click Copy, Format JSON), KaTeX, `[[Wiki-Links]]`.
+2. **Rich Text & Markdown Studio**: Seamless **Rich Text WYSIWYG** (contextual floating selection toolbar + `/` slash command menu), CodeMirror 6 Markdown, Split View, Preview, and Full-Screen (`F11`), Document Outline + reading time, accurate line-mapped interactive checklists, selection-preserving formatting toolbar, Code Blocks Pro, KaTeX, and `[[Wiki-Links]]`.
+3. **Smart Calculation Engine & Tasks Hub**: Safe recursive-descent math parser (`calculationEngine.ts`) with inline `=` evaluation, reactive variables, percentages, functions (`sum`, `avg`, `min`, `max`, `round`, `sqrt`), currency/units, live ```` ```calc ```` blocks, plus a unified **Tasks Hub** (`TasksView.tsx`) aggregating checklists across all active notes and Industry Templates (UMKM Invoice, Sprint Tracker, Cornell Notes, Retail Inventory).
 3. **Customizable UI & Theme Studio**: 5 surface templates (**Warm Paper**, **Nordic Slate**, **Forest Sage**, **Midnight Ink**, **Warm Sepia**), Light/Dark/System modes, 6 accent presets + custom hex color picker, corner style, layout density, and dynamic themed brand logo/favicon.
 4. **Image Insertion & Management**: Local upload, clipboard paste, drag-drop, URL insert, IndexedDB Blob storage, quality presets, resize/align/caption toolbar, Image Gallery, and full PDF/DOCX/HTML/ZIP export integration.
 5. **PlantUML & Mermaid Studio**: Dedicated editor + inline Markdown rendering, zoom, fullscreen, SVG/PNG/`.puml`/`.mmd` export, offline SVG cache.
@@ -56,4 +57,5 @@ npm run tauri:dev    # Launch Tauri Desktop app in dev mode (macOS/Windows/Linux
 npm run tauri:build  # Build native Desktop installer (.dmg, .msi/.exe, .AppImage/.deb)
 ```
 - **GitHub Pages (`m4gung.github.io/supernotes/`)**: Build `dist/` via `npm run build` and copy its contents to `/Users/agungmaulana/Projects/MY-PROJECTS/m4gung.github.io/supernotes/`.
-- **Multi-OS Desktop Releases**: Tag a release (`v*`) or trigger `.github/workflows/release-desktop.yml` in GitHub Actions to build macOS Universal, Windows, and Linux installers.
+- **Desktop Installers (`releases/desktop/`)**: `npm run tauri:build` outputs `.app` and `.dmg` in `src-tauri/target/release/bundle/`. Distributable installers are stored in `releases/desktop/` (e.g. `SuperNotes_0.1.0_aarch64.dmg`) so they can be pushed to Git without committing `src-tauri/target/`.
+- **Multi-OS Desktop Releases**: Tag a release (`v*`) or trigger `.github/workflows/release-desktop.yml` in GitHub Actions to build macOS Universal, Windows (`.msi`/`.exe`), and Linux (`.AppImage`/`.deb`) installers.

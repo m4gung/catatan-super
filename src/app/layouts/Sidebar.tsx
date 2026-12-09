@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Archive,
   Calendar,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -54,6 +55,7 @@ const PRIMARY_ITEMS: NavItem[] = [
 ];
 
 const WORKSPACE_ITEMS: NavItem[] = [
+  { id: 'tasks', label: 'Tasks Hub', icon: CheckSquare },
   { id: 'developer', label: 'Developer Workspace', icon: Terminal },
   { id: 'diagrams', label: 'Diagram Studio', icon: Workflow },
   { id: 'snippets', label: 'Code Snippets', icon: Code2 },

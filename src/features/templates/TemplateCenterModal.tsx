@@ -88,6 +88,42 @@ export const BUILTIN_TEMPLATES: BuiltInTemplate[] = [
     tags: ['plantuml', 'oop'],
     content: `# Class Diagram\n\n\`\`\`plantuml\n@startuml\nclass User {\n  +id: UUID\n  +email: String\n}\nclass Note {\n  +id: UUID\n  +title: String\n}\nUser "1" --> "*" Note\n@enduml\n\`\`\`\n`,
   },
+  {
+    id: 'biz-umkm-invoice',
+    name: 'UMKM Invoice & Margin Calculator',
+    category: 'personal',
+    description: 'Live reactive calculation block for pricing, tax, and profit',
+    format: 'markdown',
+    tags: ['business', 'umkm', 'calc'],
+    content: `# Invoice & Margin Sheet\n\n- **Customer:** \n- **Date:** ${new Date().toISOString().slice(0, 10)}\n\n\`\`\`calc\n// Live pricing calculation\nunit_price = 125000\nqty = 4\nsubtotal = unit_price * qty\ndiscount = subtotal * 5%\ntax = (subtotal - discount) * 11%\ngrand_total = subtotal - discount + tax\n\`\`\`\n\n## Payment Checklist\n- [ ] Invoice sent\n- [ ] Payment received\n`,
+  },
+  {
+    id: 'biz-project-sprint',
+    name: 'Project Sprint Tracker',
+    category: 'developer',
+    description: 'Goals, milestones, risks, and sprint action items',
+    format: 'markdown',
+    tags: ['project', 'sprint'],
+    content: `# Project Sprint Tracker\n\n## Sprint Goal\n\n## Milestones\n- [ ] Scope & architecture\n- [ ] Core implementation\n- [ ] QA & release\n\n## Risks & Blockers\n- \n`,
+  },
+  {
+    id: 'edu-cornell',
+    name: 'Cornell Study & Research Notes',
+    category: 'personal',
+    description: 'Cues, detailed notes, and summary for study/research',
+    format: 'markdown',
+    tags: ['study', 'research'],
+    content: `# Topic Title\n\n## Key Questions / Cues\n- \n\n## Detailed Notes\n\n## Summary\n\n## Review Tasks\n- [ ] Review key concepts\n`,
+  },
+  {
+    id: 'retail-inventory',
+    name: 'Retail Stock & Reorder Sheet',
+    category: 'personal',
+    description: 'Inventory count with automatic reorder cost calculation',
+    format: 'markdown',
+    tags: ['retail', 'inventory', 'calc'],
+    content: `# Inventory & Reorder Plan\n\n| SKU | Item | Stock | Min | Status |\n| --- | --- | --- | --- | --- |\n| SKU-01 | Sample Item | 12 | 20 | Reorder |\n\n\`\`\`calc\nunit_cost = 45000\nreorder_qty = 25\nreorder_budget = unit_cost * reorder_qty\n\`\`\`\n`,
+  },
 ];
 
 export function TemplateCenterModal({ onClose }: { onClose: () => void }) {

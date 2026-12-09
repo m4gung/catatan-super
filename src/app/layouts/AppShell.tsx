@@ -40,6 +40,11 @@ const ImageGalleryView = lazy(() =>
     default: m.ImageGalleryView,
   }))
 );
+const TasksView = lazy(() =>
+  import('@/features/tasks/TasksView').then((m) => ({
+    default: m.TasksView,
+  }))
+);
 
 export function AppShell() {
   const {
@@ -65,6 +70,7 @@ export function AppShell() {
 
   const isStandaloneStudio =
     activeSection === 'settings' ||
+    activeSection === 'tasks' ||
     activeSection === 'diagrams' ||
     activeSection === 'developer' ||
     activeSection === 'snippets' ||
@@ -73,6 +79,7 @@ export function AppShell() {
 
   const renderMainPane = () => {
     if (activeSection === 'settings') return <SettingsView />;
+    if (activeSection === 'tasks') return <TasksView />;
     if (activeSection === 'diagrams') return <DiagramStudioView />;
     if (activeSection === 'developer') return <DeveloperWorkspaceView />;
     if (activeSection === 'snippets') return <SnippetsView />;

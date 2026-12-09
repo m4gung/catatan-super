@@ -23,7 +23,7 @@ export type UiRadius = 'sharp' | 'balanced' | 'soft';
 
 export type UiDensity = 'compact' | 'comfortable';
 
-export type EditorMode = 'preview' | 'split' | 'editor';
+export type EditorMode = 'rich' | 'preview' | 'split' | 'editor';
 
 export interface Note {
   id: string;

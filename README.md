@@ -3,12 +3,21 @@
 An offline-first, cross-platform **Personal Notes & Developer Knowledge Management** app built with React, TypeScript, Vite, Dexie (IndexedDB), and Tauri v2. Works as a **Web PWA** and native **Desktop App** (macOS, Windows, Linux), with **Android & iOS** planned next.
 
 ## Key Features
+- **Rich Text & Markdown Studio**: Switch seamlessly between **Rich Text WYSIWYG** (contextual floating toolbar + `/` slash commands), **Markdown** (CodeMirror 6), **Split**, **Preview**, and **Full-Screen** modes. Includes a hideable, mode-aware formatting toolbar (Rich-only & Markdown-only tools adapt automatically), interactive line-accurate checklists, Code Blocks Pro, KaTeX math, Document Outline, reading time, and `[[Wiki-Links]]`.
+- **Smart Calculation Engine**: Safe recursive-descent math parser (no `eval`) supporting inline `=` evaluation, reactive variables, percentages (`15% of 200`, `100 + 10%`), functions (`sum`, `avg`, `min`, `max`, `round`, `sqrt`), currency/units (`Rp`, `$`, `kg`, `hrs`), and live ```` ```calc ```` blocks.
+- **Tasks Hub & Industry Templates**: Unified Tasks Hub aggregating checklists across all active notes, plus ready-to-use templates for UMKM Invoices, Project Sprints, Cornell Study Notes, Retail Inventory, and Technical ADRs.
 - **Smart Notes & Nested Folders**: Recursive folders, drag-and-drop organization, pin, favorite, archive, Trash, duplicate, `#tags`, autosave, and version history.
-- **Markdown Studio**: CodeMirror 6 editor with Edit / Split / Preview / Full-Screen modes, selection-preserving formatting toolbar, interactive line-accurate checklists, Code Blocks Pro (syntax highlight, copy, Format JSON), KaTeX math, and `[[Wiki-Links]]`.
 - **Customizable UI & Themes**: Choose between 5 templates (**Warm Paper**, **Nordic Slate**, **Forest Sage**, **Midnight Ink**, **Warm Sepia**), Light/Dark/System modes, 6 accent presets or any custom hex color, corner styles, and layout density in **Settings**.
 - **Diagrams & Developer Workspace**: Offline Mermaid.js + PlantUML Studio, dedicated Project Workspace, Code Snippet Manager, and secret scanner/redactor.
 - **Expert Import & Unified Export**: Import `.md`, `.txt`, `.html`, `.rtf`, `.pdf` (layout/table/image extraction + built-in PDF viewer + optional OCR), `.docx`, `.puml`, `.mmd`, images, and `.zip`. Export to Print/PDF (with diagrams), DOCX, HTML, HTML-ZIP, Markdown, TXT, and JSON.
 - **Multi-Device Backup & Restore**: 100% portable backups across Web, Desktop, and Mobile (`JSON` with binary attachments, `Portable ZIP`, `AES-256-GCM .snbackup.enc`, and `Markdown Folder ZIP`), plus **Desktop Sync Folder** support (iCloud Drive, Google Drive Desktop, OneDrive, Dropbox, Syncthing).
+
+## Download Desktop & Mobile Apps
+
+Prebuilt installers (when pushed to `releases/` or via GitHub Releases):
+- **macOS (Apple Silicon)**: [SuperNotes_0.1.0_aarch64.dmg](./releases/desktop/SuperNotes_0.1.0_aarch64.dmg)
+- **Windows (`.msi` / `.exe`) & Linux (`.AppImage` / `.deb`)**: Generated automatically via [`.github/workflows/release-desktop.yml`](./.github/workflows/release-desktop.yml) on GitHub Releases (`v*` tag or manual `workflow_dispatch`).
+- **Web PWA**: Hosted on GitHub Pages (`m4gung.github.io/supernotes/`) and installable offline directly from Chrome, Edge, or Safari.
 
 ## Prerequisites
 - **Web / PWA**: Node.js 20+ and npm.

@@ -12,6 +12,7 @@ import {
 } from '@/services/markdownService';
 import { DiagramEmbed } from '@/components/diagrams/DiagramEmbed';
 import { PdfViewer } from '@/components/pdf/PdfViewer';
+import { CalcBlock } from './CalcBlock';
 import { CodeBlockPro } from './CodeBlockPro';
 import { MarkdownImage } from './MarkdownImage';
 
@@ -245,6 +246,9 @@ export function MarkdownPreview({
                   {children}
                 </code>
               );
+            }
+            if (lang === 'calc' || lang === 'calculation') {
+              return <CalcBlock source={text} />;
             }
             if (lang === 'mermaid') {
               return <DiagramEmbed type="mermaid" source={text} />;

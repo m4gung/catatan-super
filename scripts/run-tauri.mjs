@@ -1,12 +1,27 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 
-const cargoBin = join(homedir(), '.cargo', 'bin');
+const home = homedir();
+const cargoBin = join(home, '.cargo', 'bin');
 const env = { ...process.env };
 if (existsSync(cargoBin) && !(env.PATH ?? '').includes(cargoBin)) {
   env.PATH = `${cargoBin}${delimiter}${env.PATH ?? ''}`;
+}
+
+if (!env.ANDROID_HOME) {
+  const macSdk = join(home, 'Library', 'Android', 'sdk');
+  if (existsSync(macSdk)) env.ANDROID_HOME = macSdk;
+}
+if (!env.NDK_HOME && env.ANDROID_HOME) {
+  const ndkRoot = join(env.ANDROID_HOME, 'ndk');
+  if (existsSync(ndkRoot)) {
+    const versions = readdirSync(ndkRoot).sort();
+    if (versions.length > 0) {
+      env.NDK_HOME = join(ndkRoot, versions[versions.length - 1]);
+    }
+  }
 }
 
 const tauriBin = resolve(

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { oneDark } from '@codemirror/theme-one-dark';
@@ -11,6 +11,8 @@ export interface CodeMirrorEditorHandle {
   wrapSelection: (before: string, after?: string, fallbackText?: string) => void;
   prefixLines: (prefix: string) => void;
   insertSnippet: (snippet: string) => void;
+  undo: () => void;
+  redo: () => void;
 }
 
 interface CodeMirrorEditorProps {
@@ -85,6 +87,18 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           changes: { from: to, to, insert: snippet },
           selection: { anchor: to + snippet.length },
         });
+        view.focus();
+      },
+      undo() {
+        const view = viewRef.current;
+        if (!view) return;
+        undo(view);
+        view.focus();
+      },
+      redo() {
+        const view = viewRef.current;
+        if (!view) return;
+        redo(view);
         view.focus();
       },
     }));

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Archive,
   ArrowLeft,
   Check,
+  ChevronDown,
   Columns2,
   Copy,
   Download,
@@ -11,16 +12,19 @@ import {
   Eye,
   FileText,
   History,
+  ListTree,
   Maximize2,
   Minimize2,
   Pin,
   RotateCcw,
   Star,
   Trash2,
+  Type,
   Upload,
 } from 'lucide-react';
 import { CodeMirrorEditor, type CodeMirrorEditorHandle } from '@/components/editor/CodeMirrorEditor';
 import { MarkdownToolbar } from '@/components/editor/MarkdownToolbar';
+import { RichTextEditor, type RichTextEditorHandle } from '@/components/editor/RichTextEditor';
 import { MarkdownPreview } from '@/components/markdown/MarkdownPreview';
 import { db } from '@/database/db';
 import { attachmentRepository, noteRepository, versionRepository } from '@/database/repositories';
@@ -52,6 +56,11 @@ export function NoteEditorPanel() {
   const [showHistory, setShowHistory] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showImageModal, setShowImageModal] = useState(false);
+  const [isOutlineOpen, setIsOutlineOpen] = useState(false);
+  const [showToolbar, setShowToolbar] = useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return true;
+    return localStorage.getItem('supernotes.showToolbar') !== 'false';
+  });
   const [editorMode, setEditorMode] = useState<EditorMode>(settings.defaultEditorMode);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -59,6 +68,7 @@ export function NoteEditorPanel() {
   const saveTimerRef = useRef<number | null>(null);
   const loadedNoteIdRef = useRef<string | null>(null);
   const editorRef = useRef<CodeMirrorEditorHandle | null>(null);
+  const richEditorRef = useRef<RichTextEditorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isDark =
@@ -66,6 +76,17 @@ export function NoteEditorPanel() {
     (settings.theme === 'system' &&
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+
+  const headings = useMemo(() => {
+    const result: { level: number; text: string; line: number }[] = [];
+    content.split(/\r?\n/).forEach((line, idx) => {
+      const m = line.match(/^(#{1,3})\s+(.+)$/);
+      if (m) {
+        result.push({ level: m[1].length, text: m[2].trim(), line: idx + 1 });
+      }
+    });
+    return result;
+  }, [content]);
 
   useEffect(() => {
     if (note && loadedNoteIdRef.current !== note.id) {
@@ -165,7 +186,9 @@ export function NoteEditorPanel() {
     }
     if (snippets.length === 0) return;
     const block = `\n${snippets.join('\n')}\n`;
-    if (editorRef.current && editorMode !== 'preview') {
+    if (editorMode === 'rich' && richEditorRef.current) {
+      richEditorRef.current.insertSnippet(block);
+    } else if (editorRef.current && editorMode !== 'preview') {
       editorRef.current.insertSnippet(block);
     } else {
       const nextContent = `${content}${block}`;
@@ -246,6 +269,7 @@ export function NoteEditorPanel() {
   const isTrashed = note.deletedAt !== null;
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
   const charCount = content.length;
+  const readingMinutes = Math.max(1, Math.ceil(wordCount / 200));
 
   const widthClass =
     editorMode === 'split' || isFullscreen
@@ -302,7 +326,8 @@ export function NoteEditorPanel() {
         <div className="flex items-center rounded-[var(--ui-radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-app)] p-0.5">
           {(
             [
-              { id: 'editor', label: 'Edit', title: 'Edit mode (Ctrl/Cmd+E)', icon: Edit3 },
+              { id: 'rich', label: 'Rich', title: 'Rich Text WYSIWYG mode', icon: Type },
+              { id: 'editor', label: 'Edit', title: 'Markdown mode (Ctrl/Cmd+E)', icon: Edit3 },
               { id: 'split', label: 'Split', title: 'Split mode (Ctrl/Cmd+E)', icon: Columns2 },
               { id: 'preview', label: 'Preview', title: 'Preview mode (Ctrl/Cmd+Shift+M)', icon: Eye },
             ] as const
@@ -483,10 +508,33 @@ export function NoteEditorPanel() {
       <div className="no-print">
         <NoteMetadataBar note={note} disabled={isTrashed} />
         {editorMode !== 'preview' && !isTrashed && (
-          <MarkdownToolbar
-            editorRef={editorRef}
-            onOpenImageModal={() => setShowImageModal(true)}
-          />
+          showToolbar ? (
+            <MarkdownToolbar
+              editorMode={editorMode}
+              editorRef={editorRef}
+              richEditorRef={richEditorRef}
+              onOpenImageModal={() => setShowImageModal(true)}
+              onHideToolbar={() => {
+                setShowToolbar(false);
+                localStorage.setItem('supernotes.showToolbar', 'false');
+              }}
+            />
+          ) : (
+            <div className="flex justify-end border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 py-1">
+              <button
+                type="button"
+                title="Show formatting toolbar"
+                onClick={() => {
+                  setShowToolbar(true);
+                  localStorage.setItem('supernotes.showToolbar', 'true');
+                }}
+                className="inline-flex items-center gap-1 rounded-[var(--ui-radius-sm)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+                Show Toolbar
+              </button>
+            </div>
+          )
         )}
       </div>
 
@@ -512,6 +560,21 @@ export function NoteEditorPanel() {
               editorMode === 'split' ? 'grid grid-cols-1 gap-6 lg:grid-cols-2' : 'flex flex-col'
             )}
           >
+            {editorMode === 'rich' && (
+              <div className="h-full overflow-y-auto">
+                <RichTextEditor
+                  ref={richEditorRef}
+                  value={content}
+                  readOnly={isTrashed}
+                  fontSize={settings.fontSize}
+                  onChange={(next) => {
+                    setContent(next);
+                    scheduleAutosave(note.id, title, next);
+                  }}
+                />
+              </div>
+            )}
+
             {(editorMode === 'editor' || editorMode === 'split') && (
               <div
                 className={cn(
@@ -553,13 +616,56 @@ export function NoteEditorPanel() {
         </div>
       </div>
 
+      {isOutlineOpen && (
+        <aside
+          aria-label="Document outline"
+          className="no-print border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 py-2.5 text-xs"
+        >
+          <div className="mb-1.5 flex items-center justify-between font-semibold text-[var(--text-primary)]">
+            <span>Document Outline ({headings.length})</span>
+            <button
+              type="button"
+              onClick={() => setIsOutlineOpen(false)}
+              className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              Close
+            </button>
+          </div>
+          {headings.length === 0 ? (
+            <p className="text-[var(--text-muted)]">Add headings (#, ##, ###) to build an outline.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {headings.map((h) => (
+                <span
+                  key={`${h.line}-${h.text}`}
+                  style={{ paddingLeft: `${(h.level - 1) * 6}px` }}
+                  className="rounded bg-[var(--bg-panel)] px-2 py-0.5 text-[var(--text-secondary)]"
+                >
+                  {h.text}
+                </span>
+              ))}
+            </div>
+          )}
+        </aside>
+      )}
+
       <BacklinksPanel note={note} />
 
       {/* Footer Status */}
-      <footer className="no-print flex items-center justify-between border-t border-stone-100 px-4 py-2 text-xs text-stone-400 dark:border-stone-800/80 dark:text-stone-500">
+      <footer className="no-print flex items-center justify-between border-t border-[var(--border-subtle)] px-4 py-2 text-xs text-[var(--text-muted)]">
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsOutlineOpen((o) => !o)}
+            title="Toggle Document Outline"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <ListTree className="h-3.5 w-3.5" />
+            Outline ({headings.length})
+          </button>
           <span>{wordCount} words</span>
           <span>{charCount} characters</span>
+          <span>~{readingMinutes} min read</span>
         </div>
         <span>v{note.version}</span>
       </footer>

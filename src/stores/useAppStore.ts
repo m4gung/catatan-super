@@ -7,6 +7,7 @@ export type SidebarSection =
   | 'pinned'
   | 'recent'
   | 'daily'
+  | 'tasks'
   | 'archived'
   | 'folder'
   | 'tag'

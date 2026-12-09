@@ -22,4 +22,5 @@ Last Updated: 2026-12-09
 | **Phase 16** | Tauri v2 Desktop Foundation (macOS, Windows, Linux) | `Done` | `src-tauri/` Rust host, `dialog`/`fs`/`opener` plugins, native icons, `tauri:dev` & `tauri:build` |
 | **Phase 17** | Cross-Platform Multi-Device Backup & Sync | `Done` | `platformFileService` (Web/Desktop/Mobile I/O), `sourcePlatform` manifest, Desktop Sync Folder (iCloud/Drive/OneDrive/Syncthing) |
 | **Phase 18** | Multi-OS Desktop CI/CD Pipeline | `Done` | `.github/workflows/release-desktop.yml` for macOS Universal, Windows (`.msi`/`.exe`), Linux (`.AppImage`/`.deb`) |
-| **Phase 19** | Mobile Apps (Android & iOS) | `Planned` | Next after Desktop: Tauri v2 Mobile (`tauri android init` / `tauri ios init`), safe-area insets, APK/AAB & IPA |
+| **Phase 19** | Universal Productivity Upgrade (Rich Text, Smart Calc & Tasks Hub) | `Done` | Rich Text WYSIWYG mode (`turndown`), mode-aware hideable toolbar, Floating Toolbar, Slash Menu (`/`), safe `calculationEngine` + `calc` blocks, Tasks Hub, Document Outline, Industry Templates, macOS `.dmg` in `releases/desktop/` (`16/16` test files, `51/51` tests) |
+| **Phase 20** | Mobile Apps (Android & iOS) | `In Progress` | Tauri v2 Mobile (`src-tauri/gen/android` & `src-tauri/gen/apple`), safe-area insets, APK/AAB & IPA |
