@@ -224,7 +224,14 @@ export async function testAiConnection(cfg: AiProviderConfig): Promise<string> {
 }
 
 /**
- * Local-first keyword RAG retrieval across active IndexedDB notes.
+ * Returns false if a note is locked, encrypted, or marked as a credential record.
+ */
+export function isNoteAllowedForAi(note: Pick<Note, 'isLocked' | 'isCredential' | 'encryptedEnvelope'>): boolean {
+  return !note.isLocked && !note.isCredential && !note.encryptedEnvelope;
+}
+
+/**
+ * Local-first keyword RAG retrieval across active, unlocked, non-credential notes.
  */
 export function retrieveRelevantNotesContext(
   query: string,
@@ -238,7 +245,7 @@ export function retrieveRelevantNotesContext(
   if (terms.length === 0) return '';
 
   const scored = notes
-    .filter((n) => n.deletedAt === null && !n.isArchived)
+    .filter((n) => n.deletedAt === null && !n.isArchived && isNoteAllowedForAi(n))
     .map((n) => {
       const hay = `${n.title}\n${n.tags.join(' ')}\n${n.content}`.toLowerCase();
       let score = 0;

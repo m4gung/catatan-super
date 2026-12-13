@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
@@ -27,6 +27,7 @@ import {
 } from '@/services/importCenterService';
 import { PdfViewer } from '@/components/pdf/PdfViewer';
 import { renderPdfPageToCanvas } from '@/services/pdf/pdfImageExtractor';
+import { isTauriRuntime, readTauriDroppedFiles } from '@/services/platformFileService';
 import { useAppStore } from '@/stores/useAppStore';
 
 export function ImportCenterModal({ onClose }: { onClose: () => void }) {
@@ -44,51 +45,79 @@ export function ImportCenterModal({ onClose }: { onClose: () => void }) {
   const [isImporting, setIsImporting] = useState(false);
   const [ocrRunningId, setOcrRunningId] = useState<string | null>(null);
   const [pdfPreviewTab, setPdfPreviewTab] = useState<'converted' | 'original' | 'compare'>('compare');
+  const [isDragOver, setIsDragOver] = useState(false);
   const [report, setReport] = useState<{ imported: number; failed: number; duplicates: number } | null>(null);
 
   const cancelledRef = useRef(false);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    setIsParsing(true);
-    setReport(null);
-    const parsed: ParsedImportItem[] = [];
+  const handleFiles = useCallback(
+    async (fileList: FileList | File[] | null) => {
+      if (!fileList || fileList.length === 0) return;
+      setIsParsing(true);
+      setReport(null);
+      const parsed: ParsedImportItem[] = [];
 
-    for (const file of Array.from(fileList)) {
-      const { category } = detectImportCategory(file.name);
-      if (category === 'zip') {
-        try {
-          const entries = await expandZipEntries(file);
-          for (const entry of entries) {
-            parsed.push(await parseImportFile(entry.blob, entry.fileName, entry.blob.type));
+      for (const file of Array.from(fileList)) {
+        const { category } = detectImportCategory(file.name);
+        if (category === 'zip') {
+          try {
+            const entries = await expandZipEntries(file);
+            for (const entry of entries) {
+              parsed.push(await parseImportFile(entry.blob, entry.fileName, entry.blob.type));
+            }
+          } catch (err) {
+            parsed.push({
+              id: `${Date.now()}-zip-err`,
+              fileName: file.name,
+              fileSize: file.size,
+              category: 'zip',
+              suggestedTarget: 'note',
+              selectedTarget: 'note',
+              title: file.name,
+              markdownContent: '',
+              blob: file,
+              mimeType: file.type,
+              error: err instanceof Error ? err.message : 'Failed to extract ZIP.',
+            });
           }
-        } catch (err) {
-          parsed.push({
-            id: `${Date.now()}-zip-err`,
-            fileName: file.name,
-            fileSize: file.size,
-            category: 'zip',
-            suggestedTarget: 'note',
-            selectedTarget: 'note',
-            title: file.name,
-            markdownContent: '',
-            blob: file,
-            mimeType: file.type,
-            error: err instanceof Error ? err.message : 'Failed to extract ZIP.',
+        } else {
+          parsed.push(await parseImportFile(file, file.name, file.type));
+        }
+      }
+
+      setItems((prev) => [...prev, ...parsed]);
+      setSelectedPreviewId((prevId) => prevId ?? parsed[0]?.id ?? null);
+      setIsParsing(false);
+    },
+    []
+  );
+
+  // Handle native OS file drops from Finder/Explorer inside Tauri Desktop
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+
+    void (async () => {
+      const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+      unlisten = await getCurrentWebview().onDragDropEvent((event) => {
+        if (event.payload.type === 'enter' || event.payload.type === 'over') {
+          setIsDragOver(true);
+        } else if (event.payload.type === 'leave') {
+          setIsDragOver(false);
+        } else if (event.payload.type === 'drop') {
+          setIsDragOver(false);
+          void readTauriDroppedFiles(event.payload.paths).then((files) => {
+            if (files.length > 0) void handleFiles(files);
           });
         }
-      } else {
-        parsed.push(await parseImportFile(file, file.name, file.type));
-      }
-    }
+      });
+    })();
 
-    setItems((prev) => [...prev, ...parsed]);
-    if (!selectedPreviewId && parsed.length > 0) {
-      setSelectedPreviewId(parsed[0].id);
-    }
-    setIsParsing(false);
-  };
+    return () => {
+      unlisten?.();
+    };
+  }, [handleFiles]);
 
   const handleRunOcr = async (item: ParsedImportItem) => {
     setOcrRunningId(item.id);
@@ -350,14 +379,35 @@ export function ImportCenterModal({ onClose }: { onClose: () => void }) {
         {/* Body */}
         <div className="flex flex-1 overflow-hidden">
           {/* Left Queue & Dropzone */}
-          <div className="flex w-80 flex-col border-r border-stone-200 p-4 dark:border-stone-800">
+          <div
+            onDragEnter={(e) => {
+              e.preventDefault();
+              setIsDragOver(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragOver(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                setIsDragOver(false);
+              }
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragOver(false);
+              void handleFiles(e.dataTransfer.files);
+            }}
+            className={`flex w-80 flex-col border-r border-stone-200 p-4 transition-colors dark:border-stone-800 ${
+              isDragOver ? 'bg-amber-500/10 ring-2 ring-inset ring-amber-500' : ''
+            }`}
+          >
             <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                void handleFiles(e.dataTransfer.files);
-              }}
-              className="rounded-xl border-2 border-dashed border-stone-300 bg-stone-50/70 p-4 text-center text-xs dark:border-stone-700 dark:bg-stone-950/50"
+              className={`rounded-xl border-2 border-dashed p-4 text-center text-xs transition-colors ${
+                isDragOver
+                  ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-500/15'
+                  : 'border-stone-300 bg-stone-50/70 dark:border-stone-700 dark:bg-stone-950/50'
+              }`}
             >
               <p className="font-medium text-stone-700 dark:text-stone-200">
                 Drop files or ZIP here

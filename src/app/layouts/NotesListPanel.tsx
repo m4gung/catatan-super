@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowUpDown,
+  KeyRound,
+  Lock,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pin,
   Plus,
   Search,
@@ -10,8 +14,14 @@ import {
 } from 'lucide-react';
 import { db } from '@/database/db';
 import { noteRepository } from '@/database/repositories';
+import { VaultGateModal } from '@/features/security/VaultGateModal';
+import {
+  decryptNoteFromStorage,
+  encryptNoteForStorage,
+} from '@/services/security/noteEncryptionService';
 import { useAppStore } from '@/stores/useAppStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useVaultStore } from '@/stores/useVaultStore';
 import { cn } from '@/utils/cn';
 
 type SortOption = 'updatedAt' | 'createdAt' | 'title';
@@ -61,7 +71,17 @@ function HighlightText({ text, query }: { text: string; query: string }) {
   );
 }
 
-export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }) {
+export function NotesListPanel({
+  onOpenSidebar,
+  isSidebarCollapsed,
+  onExpandSidebar,
+  onCollapseList,
+}: {
+  onOpenSidebar?: () => void;
+  isSidebarCollapsed?: boolean;
+  onExpandSidebar?: () => void;
+  onCollapseList?: () => void;
+}) {
   const {
     activeSection,
     activeFolderId,
@@ -73,10 +93,52 @@ export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }
   } = useAppStore();
 
   const [sortBy, setSortBy] = useState<SortOption>('updatedAt');
+  const [showVaultGateForCred, setShowVaultGateForCred] = useState(false);
+  const [decryptedTitles, setDecryptedTitles] = useState<Record<string, string>>({});
   const uiDensity = useSettingsStore((s) => s.settings.uiDensity ?? 'comfortable');
+  const dek = useVaultStore((s) => s.dek);
 
   const allNotes = useLiveQuery(() => db.notes.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+
+  useEffect(() => {
+    if (!dek) {
+      setDecryptedTitles({});
+      return;
+    }
+    const legacyLocked = allNotes.filter(
+      (n) =>
+        n.isLocked &&
+        n.encryptedEnvelope &&
+        (n.title === 'Locked Note' || n.title === 'Locked Credential')
+    );
+    if (legacyLocked.length === 0) return;
+
+    let cancelled = false;
+    void Promise.all(
+      legacyLocked.map(async (n) => {
+        try {
+          const payload = await decryptNoteFromStorage(n, dek);
+          if (payload.title && payload.title !== n.title) {
+            void noteRepository.update(n.id, { title: payload.title });
+          }
+          return [n.id, payload.title] as const;
+        } catch {
+          return null;
+        }
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, string> = {};
+      for (const entry of entries) {
+        if (entry) next[entry[0]] = entry[1];
+      }
+      setDecryptedTitles(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [allNotes, dek]);
 
   const sectionTitle = useMemo(() => {
     if (activeSection === 'folder' && activeFolderId) {
@@ -145,10 +207,43 @@ export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }
     setSelectedNoteId(created.id);
   };
 
+  const createEncryptedCredentialNote = async (activeDek: CryptoKey) => {
+    const created = await noteRepository.create({
+      title: 'New Credential',
+      content: '',
+      folderId: activeSection === 'folder' ? activeFolderId : null,
+      tags: ['credential'],
+    });
+    const encryptedPatch = await encryptNoteForStorage(
+      { ...created, isCredential: true },
+      activeDek,
+      {
+        title: 'New Credential',
+        content: '',
+        tags: ['credential'],
+        credential: { serviceUrl: '', username: '', password: '', apiKey: '', notes: '' },
+      }
+    );
+    await noteRepository.update(created.id, {
+      ...encryptedPatch,
+      isCredential: true,
+    });
+    setSelectedNoteId(created.id);
+  };
+
+  const handleNewCredentialClick = () => {
+    const activeDek = useVaultStore.getState().dek;
+    if (!activeDek) {
+      setShowVaultGateForCred(true);
+      return;
+    }
+    void createEncryptedCredentialNote(activeDek);
+  };
+
   return (
     <section
       aria-label="Notes list"
-      className="flex h-full w-full flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] md:w-80"
+      className="flex h-full w-full flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-3">
@@ -161,6 +256,17 @@ export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }
               className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-[var(--ui-radius-md)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] md:hidden"
             >
               <Menu className="h-5 w-5" />
+            </button>
+          )}
+          {isSidebarCollapsed && onExpandSidebar && (
+            <button
+              type="button"
+              title="Open Sidebar"
+              aria-label="Expand sidebar"
+              onClick={onExpandSidebar}
+              className="hidden rounded-[var(--ui-radius-md)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:inline-flex"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
             </button>
           )}
           <div>
@@ -187,17 +293,39 @@ export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }
           >
             <ArrowUpDown className="h-4 w-4" />
           </button>
-          {activeSection !== 'trash' && (
+          {onCollapseList && (
             <button
               type="button"
-              title="New Note (Ctrl/Cmd+N)"
-              aria-label="New note"
-              onClick={handleCreateNote}
-              className="inline-flex items-center gap-1 rounded-[var(--ui-radius-md)] bg-[var(--accent-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+              title="Hide Notes List"
+              aria-label="Collapse notes list"
+              onClick={onCollapseList}
+              className="hidden rounded-[var(--ui-radius-md)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] md:inline-flex"
             >
-              <Plus className="h-4 w-4" />
-              New
+              <PanelLeftClose className="h-4 w-4" />
             </button>
+          )}
+          {activeSection !== 'trash' && (
+            <>
+              <button
+                type="button"
+                title="New Encrypted Credential"
+                aria-label="New encrypted credential"
+                onClick={handleNewCredentialClick}
+                className="rounded-[var(--ui-radius-md)] border border-[var(--border-subtle)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <KeyRound className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                title="New Note (Ctrl/Cmd+N)"
+                aria-label="New note"
+                onClick={handleCreateNote}
+                className="inline-flex items-center gap-1 rounded-[var(--ui-radius-md)] bg-[var(--accent-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+              >
+                <Plus className="h-4 w-4" />
+                New
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -276,9 +404,15 @@ export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                      <HighlightText text={note.title || 'Untitled Note'} query={searchQuery} />
+                      <HighlightText
+                        text={decryptedTitles[note.id] || note.title || 'Untitled Note'}
+                        query={searchQuery}
+                      />
                     </h2>
                     <div className="flex shrink-0 items-center gap-1">
+                      {note.isLocked && (
+                        <Lock className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      )}
                       {note.isPinned && (
                         <Pin className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                       )}
@@ -288,7 +422,13 @@ export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }
                     </div>
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">
-                    <HighlightText text={getPreviewText(note.content)} query={searchQuery} />
+                    {note.isLocked ? (
+                      <span className="italic text-[var(--text-muted)]">
+                        Encrypted (AES-256-GCM) — unlock vault to view
+                      </span>
+                    ) : (
+                      <HighlightText text={getPreviewText(note.content)} query={searchQuery} />
+                    )}
                   </p>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="text-[11px] text-[var(--text-muted)]">
@@ -313,6 +453,16 @@ export function NotesListPanel({ onOpenSidebar }: { onOpenSidebar?: () => void }
           </div>
         )}
       </div>
+
+      {showVaultGateForCred && (
+        <VaultGateModal
+          onClose={() => setShowVaultGateForCred(false)}
+          onUnlocked={() => {
+            const activeDek = useVaultStore.getState().dek;
+            if (activeDek) void createEncryptedCredentialNote(activeDek);
+          }}
+        />
+      )}
     </section>
   );
 }

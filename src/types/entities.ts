@@ -1,3 +1,5 @@
+import type { EncryptedEnvelope } from '@/services/security/cryptoService';
+
 export type NoteFormat =
   | 'markdown'
   | 'plain'
@@ -25,6 +27,15 @@ export type UiDensity = 'compact' | 'comfortable';
 
 export type EditorMode = 'rich' | 'preview' | 'split' | 'editor';
 
+export interface CredentialRecord {
+  serviceUrl?: string;
+  username?: string;
+  password?: string;
+  apiKey?: string;
+  sshKey?: string;
+  notes?: string;
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -36,6 +47,9 @@ export interface Note {
   isPinned: boolean;
   isFavorite: boolean;
   isArchived: boolean;
+  isLocked?: boolean;
+  isCredential?: boolean;
+  encryptedEnvelope?: EncryptedEnvelope;
   deletedAt: number | null;
   version: number;
   createdAt: number;

@@ -22,7 +22,8 @@
 7. **Universal Import Center**: Batch import for `.md`, `.txt`, `.html`, `.rtf`, `.pdf` (expert layout/table/image extraction + built-in `PdfViewer` + optional lazy OCR via Tesseract.js), `.docx` (Mammoth.js), `.puml`, `.mmd`, source code, images, and `.zip` archives.
 8. **Unified Document Export Engine**: Shared Document AST, export validation, 10 export templates, multi-page Print/PDF (with rendered Mermaid & PlantUML diagrams), HTML, HTML-ZIP, DOCX, Markdown, TXT, and JSON.
 9. **Knowledge Management**: Automatic `[[Wiki-Link]]` sync, Backlinks, Related Notes, Daily Notes (`YYYY-MM-DD`), interactive Knowledge Graph, and Template Center.
-10. **Cross-Platform Multi-Device Backup & Sync**: Portable JSON backup (with `dataBase64` binary attachments), Portable ZIP & AES-256-GCM `.snbackup.enc`, Markdown Folder ZIP export/restore, Desktop Sync Folder (iCloud/Google Drive/OneDrive/Dropbox/Syncthing), plus optional Google OAuth + Drive & Firebase sync.
+10. **Cross-Platform Multi-Device Backup & Sync**: Portable JSON backup (with `dataBase64` binary attachments), Portable ZIP & AES-256-GCM `.snbackup.enc`, Markdown Folder ZIP export/restore, Desktop Sync Folder (iCloud/Google Drive/OneDrive/Dropbox/Syncthing), plus optional Google OAuth + Drive & Firebase sync (with optional client-side AES-256-GCM passphrase encryption).
+11. **Encrypted Vault & Private Credential Records**: Web Crypto `AES-256-GCM` + `PBKDF2-SHA256` (600,000 iterations) Master Password Vault (`cryptoService.ts`, `vaultService.ts`, `noteEncryptionService.ts`, `useVaultStore.ts`), Recovery Key, auto-lock on idle/tab-hide, individual Locked Notes, `CredentialRecordEditor` (masked fields, 30s clipboard auto-clear, password generator), and strict AI/RAG + unencrypted sync isolation.
 
 ## 3. Project Structure
 ```text

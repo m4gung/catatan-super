@@ -4,6 +4,11 @@ import {
   type RestoreMode,
   type RestoreSummary,
 } from '@/services/backupService';
+import {
+  decryptWithPassphrase,
+  encryptWithPassphrase,
+  type EncryptedEnvelope,
+} from '@/services/security/cryptoService';
 import type { Note } from '@/types/entities';
 
 export interface FirebaseSyncConfig {
@@ -220,6 +225,9 @@ export async function pushNoteToFirestore(
   cfg: FirebaseSyncConfig,
   note: Note
 ): Promise<void> {
+  if (note.isLocked || note.isCredential || note.encryptedEnvelope) {
+    throw new Error('Locked or credential notes cannot be pushed as plaintext to Firestore.');
+  }
   const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/users/${cfg.userId}/notes/${note.id}?key=${cfg.apiKey}`;
   const res = await fetch(url, {
     method: 'PATCH',
@@ -243,13 +251,32 @@ export async function pushNoteToFirestore(
 }
 
 /**
- * Backs up the full SuperNotes bundle (notes, folders, diagrams, snippets, attachments)
- * to Firestore under users/{userId}/backups/latest.
+ * Backs up the full SuperNotes bundle to Firestore under users/{userId}/backups/latest.
+ * Encrypts the entire payload client-side with AES-256-GCM when encryptionPassphrase is set.
  */
-export async function backupToFirebase(cfg: FirebaseSyncConfig): Promise<{ noteCount: number }> {
+export async function backupToFirebase(
+  cfg: FirebaseSyncConfig,
+  encryptionPassphrase?: string
+): Promise<{ noteCount: number; encrypted: boolean }> {
   const bundle = await createFullBackupBundle();
-  const payloadJson = JSON.stringify(bundle);
+  const rawJson = JSON.stringify(bundle);
   const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/users/${cfg.userId}/backups/latest?key=${encodeURIComponent(cfg.apiKey)}`;
+
+  const trimmedPass = encryptionPassphrase?.trim();
+  const isEncrypted = Boolean(trimmedPass);
+  const fields: Record<string, { stringValue?: string; integerValue?: string; booleanValue?: boolean }> = {
+    app: { stringValue: 'SuperNotes' },
+    exportedAt: { integerValue: String(bundle.exportedAt) },
+    noteCount: { integerValue: String(bundle.data.notes.length) },
+    encrypted: { booleanValue: isEncrypted },
+  };
+
+  if (trimmedPass) {
+    const envelope = await encryptWithPassphrase(rawJson, trimmedPass, `firebase-backup:${cfg.userId}`);
+    fields.payloadEnvelope = { stringValue: JSON.stringify(envelope) };
+  } else {
+    fields.payloadJson = { stringValue: rawJson };
+  }
 
   const res = await fetch(url, {
     method: 'PATCH',
@@ -257,19 +284,12 @@ export async function backupToFirebase(cfg: FirebaseSyncConfig): Promise<{ noteC
       'Content-Type': 'application/json',
       Authorization: `Bearer ${cfg.idToken}`,
     },
-    body: JSON.stringify({
-      fields: {
-        app: { stringValue: 'SuperNotes' },
-        exportedAt: { integerValue: String(bundle.exportedAt) },
-        noteCount: { integerValue: String(bundle.data.notes.length) },
-        payloadJson: { stringValue: payloadJson },
-      },
-    }),
+    body: JSON.stringify({ fields }),
   });
   if (!res.ok) {
     throw new Error(`Firebase backup upload failed (${res.status})`);
   }
-  return { noteCount: bundle.data.notes.length };
+  return { noteCount: bundle.data.notes.length, encrypted: isEncrypted };
 }
 
 export async function getValidFirebaseSyncConfig(): Promise<FirebaseSyncConfig | null> {
@@ -302,7 +322,8 @@ export async function getValidFirebaseSyncConfig(): Promise<FirebaseSyncConfig |
  */
 export async function restoreFromFirebase(
   cfg: FirebaseSyncConfig,
-  mode: RestoreMode = 'merge-skip'
+  mode: RestoreMode = 'merge-skip',
+  encryptionPassphrase?: string
 ): Promise<RestoreSummary> {
   const url = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/users/${cfg.userId}/backups/latest?key=${encodeURIComponent(cfg.apiKey)}`;
   const res = await fetch(url, {
@@ -314,8 +335,27 @@ export async function restoreFromFirebase(
     throw new Error(`Firebase restore failed (${res.status})`);
   }
   const doc = (await res.json()) as {
-    fields?: { payloadJson?: { stringValue?: string } };
+    fields?: {
+      payloadEnvelope?: { stringValue?: string };
+      payloadJson?: { stringValue?: string };
+    };
   };
+
+  const envelopeStr = doc.fields?.payloadEnvelope?.stringValue;
+  if (envelopeStr) {
+    const pass = encryptionPassphrase?.trim();
+    if (!pass) {
+      throw new Error('This Firebase backup is encrypted. Enter your backup passphrase to restore.');
+    }
+    const envelope = JSON.parse(envelopeStr) as EncryptedEnvelope;
+    const decryptedJson = await decryptWithPassphrase(
+      envelope,
+      pass,
+      `firebase-backup:${cfg.userId}`
+    );
+    return restoreFullBackupJson(decryptedJson, mode);
+  }
+
   const payloadJson = doc.fields?.payloadJson?.stringValue;
   if (!payloadJson) {
     throw new Error('No SuperNotes backup found in Firestore.');

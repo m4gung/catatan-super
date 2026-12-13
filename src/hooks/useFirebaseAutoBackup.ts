@@ -38,7 +38,11 @@ export function useFirebaseAutoBackup(): void {
 
     inFlightRef.current = true;
     try {
-      await backupToFirebase(cfg);
+      const fbPassphrase =
+        typeof localStorage !== 'undefined'
+          ? (localStorage.getItem('supernotes.fbPassphrase') ?? '')
+          : '';
+      await backupToFirebase(cfg, fbPassphrase);
       saveFirebaseAutoBackupState({
         mode: state.mode,
         lastBackupAt: Date.now(),

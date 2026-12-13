@@ -103,3 +103,39 @@ export async function openBackupFileTauri(extensions: string[]): Promise<File | 
   copy.set(bytes);
   return new File([copy.buffer], name);
 }
+
+/**
+ * Reads native OS file paths dropped from Finder/Explorer in Tauri Desktop
+ * and converts them into standard File objects.
+ */
+export async function readTauriDroppedFiles(paths: string[]): Promise<File[]> {
+  if (!isTauriRuntime() || paths.length === 0) return [];
+  const { readFile } = await import('@tauri-apps/plugin-fs');
+  const files: File[] = [];
+
+  for (const fullPath of paths) {
+    try {
+      const bytes = await readFile(fullPath);
+      const name = fullPath.split(/[\\/]/).pop() ?? 'dropped-file';
+      const ext = getExtensionFromName(name);
+      const mimeMap: Record<string, string> = {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+        gif: 'image/gif',
+        svg: 'image/svg+xml',
+        pdf: 'application/pdf',
+        md: 'text/markdown',
+        txt: 'text/plain',
+        zip: 'application/zip',
+      };
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      files.push(new File([copy.buffer], name, { type: mimeMap[ext] ?? '' }));
+    } catch {
+      // Skip directories or unreadable paths
+    }
+  }
+  return files;
+}

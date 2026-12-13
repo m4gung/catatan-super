@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '@/database/db';
+import type { EncryptedEnvelope } from '@/services/security/cryptoService';
 import type { Note, NoteFormat } from '@/types/entities';
 
 export interface CreateNoteInput {
@@ -11,6 +12,9 @@ export interface CreateNoteInput {
   tags?: string[];
   isPinned?: boolean;
   isFavorite?: boolean;
+  isLocked?: boolean;
+  isCredential?: boolean;
+  encryptedEnvelope?: EncryptedEnvelope;
 }
 
 export interface UpdateNoteInput {
@@ -23,6 +27,9 @@ export interface UpdateNoteInput {
   isPinned?: boolean;
   isFavorite?: boolean;
   isArchived?: boolean;
+  isLocked?: boolean;
+  isCredential?: boolean;
+  encryptedEnvelope?: EncryptedEnvelope;
 }
 
 export const noteRepository = {

@@ -18,6 +18,7 @@ import {
   Monitor,
   Moon,
   Network,
+  PanelLeftClose,
   Pencil,
   Pin,
   Plus,
@@ -63,7 +64,13 @@ const WORKSPACE_ITEMS: NavItem[] = [
   { id: 'images', label: 'Image Gallery', icon: ImageIcon },
 ];
 
-export function Sidebar({ onCloseMobile }: { onCloseMobile?: () => void }) {
+export function Sidebar({
+  onCloseMobile,
+  onCollapseDesktop,
+}: {
+  onCloseMobile?: () => void;
+  onCollapseDesktop?: () => void;
+}) {
   const {
     activeSection,
     activeFolderId,
@@ -344,7 +351,7 @@ export function Sidebar({ onCloseMobile }: { onCloseMobile?: () => void }) {
     settings.theme === 'dark' ? Moon : settings.theme === 'light' ? Sun : Monitor;
 
   return (
-    <aside className="flex h-full w-64 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]">
+    <aside className="flex h-full w-64 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] md:w-full">
       {/* Brand Header */}
       <div className="flex items-center justify-between px-4 py-3.5">
         <div className="flex items-center gap-2.5">
@@ -379,6 +386,17 @@ export function Sidebar({ onCloseMobile }: { onCloseMobile?: () => void }) {
           >
             <Search className="h-4 w-4" />
           </button>
+          {onCollapseDesktop && (
+            <button
+              type="button"
+              title="Close Sidebar"
+              aria-label="Collapse sidebar"
+              onClick={onCollapseDesktop}
+              className="hidden rounded-[var(--ui-radius-md)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] md:inline-flex"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )}
           {!isOnline && (
             <span
               title="Offline mode — all changes saved locally"

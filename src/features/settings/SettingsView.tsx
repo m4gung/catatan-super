@@ -10,6 +10,7 @@ import {
 } from '@/services/backupService';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { AiSettingsSection } from '@/features/ai/AiSettingsSection';
+import { SecuritySettingsSection } from '@/features/security/SecuritySettingsSection';
 import { CloudBackupSection } from '@/features/settings/CloudBackupSection';
 import { cn } from '@/utils/cn';
 import type { ThemeMode } from '@/types/entities';
@@ -374,6 +375,9 @@ export function SettingsView() {
             />
           </div>
         </section>
+
+        {/* Security & Encrypted Vault */}
+        <SecuritySettingsSection />
 
         {/* Universal AI Hub */}
         <AiSettingsSection />

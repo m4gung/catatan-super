@@ -12,7 +12,9 @@ import {
   Eye,
   FileText,
   History,
+  KeyRound,
   ListTree,
+  Lock,
   Maximize2,
   Minimize2,
   Pin,
@@ -21,6 +23,7 @@ import {
   Star,
   Trash2,
   Type,
+  Unlock,
   Upload,
 } from 'lucide-react';
 import { CodeMirrorEditor, type CodeMirrorEditorHandle } from '@/components/editor/CodeMirrorEditor';
@@ -35,17 +38,26 @@ import { NoteMetadataBar } from '@/features/notes/NoteMetadataBar';
 import { VersionHistoryModal } from '@/features/notes/VersionHistoryModal';
 import { ExportPreviewModal } from '@/features/documents/ExportPreviewModal';
 import { BacklinksPanel } from '@/features/knowledge-graph/BacklinksPanel';
+import { CredentialRecordEditor } from '@/features/security/CredentialRecordEditor';
+import { VaultGateModal } from '@/features/security/VaultGateModal';
+import { isNoteAllowedForAi } from '@/services/aiService';
 import { isImageFile } from '@/services/imageService';
 import { syncNoteLinks } from '@/services/knowledgeService';
 import { titleFromFilename } from '@/services/markdownService';
+import {
+  decryptNoteFromStorage,
+  encryptNoteForStorage,
+} from '@/services/security/noteEncryptionService';
 import { useAppStore } from '@/stores/useAppStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useVaultStore } from '@/stores/useVaultStore';
 import { cn } from '@/utils/cn';
-import type { EditorMode } from '@/types/entities';
+import type { CredentialRecord, EditorMode } from '@/types/entities';
 
 export function NoteEditorPanel() {
   const { selectedNoteId, setSelectedNoteId, setMobilePane } = useAppStore();
   const settings = useSettingsStore((s) => s.settings);
+  const { dek } = useVaultStore();
 
   const note = useLiveQuery(
     () => (selectedNoteId ? db.notes.get(selectedNoteId) : undefined),
@@ -54,6 +66,9 @@ export function NoteEditorPanel() {
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [credentialData, setCredentialData] = useState<CredentialRecord>({});
+  const [decryptError, setDecryptError] = useState<string | null>(null);
+  const [showVaultGate, setShowVaultGate] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
   const [showHistory, setShowHistory] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -70,6 +85,7 @@ export function NoteEditorPanel() {
 
   const saveTimerRef = useRef<number | null>(null);
   const loadedNoteIdRef = useRef<string | null>(null);
+  const loadedLockKeyRef = useRef<string | null>(null);
   const editorRef = useRef<CodeMirrorEditorHandle | null>(null);
   const richEditorRef = useRef<RichTextEditorHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -91,25 +107,115 @@ export function NoteEditorPanel() {
     return result;
   }, [content]);
 
+  const aiAllowed = note ? isNoteAllowedForAi(note) : true;
+  const isLockedAndSealed = Boolean(note?.isLocked && !dek);
+
   useEffect(() => {
-    if (note && loadedNoteIdRef.current !== note.id) {
-      loadedNoteIdRef.current = note.id;
-      setTitle(note.title);
-      setContent(note.content);
-      setSaveStatus('saved');
-    } else if (!note) {
+    let cancelled = false;
+    if (!note) {
       loadedNoteIdRef.current = null;
+      loadedLockKeyRef.current = null;
       setTitle('');
       setContent('');
+      setCredentialData({});
+      setDecryptError(null);
+      return;
     }
-  }, [note]);
 
-  const scheduleAutosave = (noteId: string, nextTitle: string, nextContent: string) => {
+    const lockKey = `${note.id}:${note.isLocked ? (dek ? 'unlocked' : 'locked') : 'plain'}`;
+    if (loadedLockKeyRef.current === lockKey) {
+      return;
+    }
+    loadedNoteIdRef.current = note.id;
+    loadedLockKeyRef.current = lockKey;
+
+    if (note.isLocked) {
+      setIsAiOpen(false);
+      if (!dek) {
+        setTitle('');
+        setContent('');
+        setCredentialData({});
+        setDecryptError(null);
+        return;
+      }
+
+      if (note.encryptedEnvelope) {
+        decryptNoteFromStorage(note, dek)
+          .then((payload) => {
+            if (cancelled) return;
+            setTitle(payload.title);
+            setContent(payload.content);
+            setCredentialData(payload.credential ?? {});
+            setDecryptError(null);
+            setSaveStatus('saved');
+            if (
+              (note.title === 'Locked Note' || note.title === 'Locked Credential') &&
+              payload.title &&
+              payload.title !== note.title
+            ) {
+              void noteRepository.update(note.id, { title: payload.title });
+            }
+          })
+          .catch((err) => {
+            if (cancelled) return;
+            setDecryptError(
+              err instanceof Error ? err.message : 'Failed to decrypt note.'
+            );
+          });
+      } else {
+        setTitle(note.title);
+        setContent(note.content);
+        setCredentialData({});
+        setDecryptError(null);
+        setSaveStatus('saved');
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setTitle(note.title);
+    setContent(note.content);
+    setCredentialData({});
+    setDecryptError(null);
+    setSaveStatus('saved');
+    return () => {
+      cancelled = true;
+    };
+  }, [note, dek]);
+
+  const scheduleAutosave = (
+    noteId: string,
+    nextTitle: string,
+    nextContent: string,
+    nextCredential?: CredentialRecord
+  ) => {
     setSaveStatus('saving');
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
     }
     saveTimerRef.current = window.setTimeout(async () => {
+      const latest = await db.notes.get(noteId);
+      if (!latest) return;
+
+      if (latest.isLocked) {
+        if (!dek) return;
+        const encryptedPatch = await encryptNoteForStorage(latest, dek, {
+          title: nextTitle,
+          content: nextContent,
+          tags: latest.tags,
+          credential: nextCredential ?? credentialData,
+        });
+        await noteRepository.update(noteId, encryptedPatch);
+        setSaveStatus('saved');
+        return;
+      }
+
+      if (latest.title === nextTitle && latest.content === nextContent) {
+        setSaveStatus('saved');
+        return;
+      }
+
       await noteRepository.update(noteId, {
         title: nextTitle,
         content: nextContent,
@@ -117,6 +223,36 @@ export function NoteEditorPanel() {
       await syncNoteLinks(noteId, nextContent);
       setSaveStatus('saved');
     }, settings.autosaveDelayMs);
+  };
+
+  const handleToggleNoteLock = async () => {
+    if (!note) return;
+    if (!dek) {
+      setShowVaultGate(true);
+      return;
+    }
+    if (!note.isLocked) {
+      const encryptedPatch = await encryptNoteForStorage(note, dek, {
+        title,
+        content,
+        tags: note.tags,
+        credential: note.isCredential ? credentialData : undefined,
+      });
+      loadedLockKeyRef.current = `${note.id}:unlocked`;
+      await noteRepository.update(note.id, {
+        ...encryptedPatch,
+        isLocked: true,
+      });
+      setIsAiOpen(false);
+    } else if (!note.isCredential) {
+      loadedLockKeyRef.current = `${note.id}:plain`;
+      await noteRepository.update(note.id, {
+        title,
+        content,
+        isLocked: false,
+        encryptedEnvelope: undefined,
+      });
+    }
   };
 
   useEffect(() => {
@@ -358,7 +494,7 @@ export function NoteEditorPanel() {
         </div>
 
         <div className="flex items-center gap-1">
-          {!isTrashed && (
+          {!isTrashed && aiAllowed && (
             <button
               type="button"
               title="SuperNotes AI Assistant"
@@ -373,6 +509,45 @@ export function NoteEditorPanel() {
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">AI</span>
+            </button>
+          )}
+          {!isTrashed && (
+            <button
+              type="button"
+              title={
+                note.isCredential
+                  ? isLockedAndSealed
+                    ? 'Unlock Vault to view Credential'
+                    : 'Encrypted Credential Record (Always Encrypted)'
+                  : note.isLocked
+                    ? 'Unlock Note (Remove encryption)'
+                    : 'Lock Note with Vault Master Password'
+              }
+              aria-label="Toggle note lock"
+              onClick={() => {
+                if (isLockedAndSealed) {
+                  setShowVaultGate(true);
+                } else if (!note.isCredential) {
+                  void handleToggleNoteLock();
+                }
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors',
+                note.isLocked
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+              )}
+            >
+              {note.isCredential ? (
+                <KeyRound className="h-3.5 w-3.5" />
+              ) : note.isLocked ? (
+                <Lock className="h-3.5 w-3.5" />
+              ) : (
+                <Unlock className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {note.isCredential ? 'Credential' : note.isLocked ? 'Locked' : 'Lock'}
+              </span>
             </button>
           )}
           <input
@@ -560,6 +735,63 @@ export function NoteEditorPanel() {
 
       {/* Title + Editor/Preview Area */}
       <div className="no-print flex flex-1 flex-col overflow-hidden px-6 pt-5 pb-3 md:px-10">
+        {isLockedAndSealed ? (
+          <div className="mx-auto flex h-full w-full max-w-md flex-col items-center justify-center text-center">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <Lock className="h-7 w-7" />
+            </div>
+            <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+              {note.title || (note.isCredential ? 'Encrypted Credential' : 'Locked Note')}
+            </h2>
+            <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+              This record is encrypted at rest with AES-256-GCM. Unlock your Vault to decrypt and view it in memory.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowVaultGate(true)}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-medium text-[var(--accent-contrast)] hover:opacity-90"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Unlock Vault
+            </button>
+          </div>
+        ) : decryptError ? (
+          <div className="mx-auto flex h-full w-full max-w-md flex-col items-center justify-center text-center">
+            <p className="text-sm font-medium text-rose-600 dark:text-rose-400">
+              Failed to decrypt note: {decryptError}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowVaultGate(true)}
+              className="mt-4 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+            >
+              Open Vault Gate
+            </button>
+          </div>
+        ) : note.isCredential ? (
+          <div className={cn('mx-auto flex h-full w-full flex-col overflow-y-auto', widthClass)}>
+            <input
+              type="text"
+              value={title}
+              disabled={isTrashed}
+              onChange={(e) => {
+                const next = e.target.value;
+                setTitle(next);
+                scheduleAutosave(note.id, next, content, credentialData);
+              }}
+              placeholder="Credential title (e.g. Production AWS)"
+              className="mb-4 w-full shrink-0 bg-transparent text-2xl font-bold tracking-tight text-stone-900 placeholder:text-stone-300 focus:outline-none dark:text-stone-100 dark:placeholder:text-stone-700"
+            />
+            <CredentialRecordEditor
+              value={credentialData}
+              disabled={isTrashed}
+              onChange={(nextCred) => {
+                setCredentialData(nextCred);
+                scheduleAutosave(note.id, title, content, nextCred);
+              }}
+            />
+          </div>
+        ) : (
         <div className={cn('mx-auto flex h-full w-full flex-col overflow-hidden', widthClass)}>
           <input
             type="text"
@@ -637,9 +869,10 @@ export function NoteEditorPanel() {
             )}
           </div>
         </div>
+        )}
       </div>
 
-      {isAiOpen && !isTrashed && (
+      {isAiOpen && !isTrashed && aiAllowed && (
         <AiAssistantPanel
           noteTitle={title}
           noteContent={content}
@@ -740,6 +973,8 @@ export function NoteEditorPanel() {
           onClose={() => setShowImageModal(false)}
         />
       )}
+
+      {showVaultGate && <VaultGateModal onClose={() => setShowVaultGate(false)} />}
     </main>
   );
 }

@@ -1,6 +1,6 @@
 # SuperNotes — Project Status
 
-Last Updated: 2026-12-09
+Last Updated: 2026-12-11
 
 | Phase | Title | Status | Notes / Verification |
 | :--- | :--- | :--- | :--- |
@@ -25,3 +25,4 @@ Last Updated: 2026-12-09
 | **Phase 19** | Universal Productivity Upgrade (Rich Text, Smart Calc & Tasks Hub) | `Done` | Rich Text WYSIWYG mode (`turndown`), mode-aware hideable toolbar, Floating Toolbar, Slash Menu (`/`), safe `calculationEngine` + `calc` blocks, Tasks Hub, Document Outline, Industry Templates, macOS `.dmg` in `releases/desktop/` (`16/16` test files, `51/51` tests) |
 | **Phase 20** | Obsidian Live Markdown, Apple Notes Lists, AI Hub & Firebase Backup | `Done` | Live Markdown shortcuts & auto-pair in Rich mode, multilevel Tab/Shift+Tab lists & nested checklists, Local Ollama + Multi-Provider BYOK AI Hub + Local RAG, Firebase Email/Password Auth & Firestore Backup/Restore (`17/17` test files, `54/54` tests) |
 | **Phase 21** | Mobile Apps (Android & iOS) | `Done` | Safe-area insets (`env(safe-area-inset-*)`), Tauri v2 Android APK (`releases/mobile/SuperNotes_0.1.0_universal-unsigned.apk`), iOS Xcode project (`src-tauri/gen/apple/supernotes.xcodeproj`) verified via `cargo check --target aarch64-apple-ios` |
+| **Phase 22** | Encrypted Vault, Credential Records, AI Isolation & Firebase E2EE | `Done` | AES-256-GCM + PBKDF2-SHA256 (600,000 iter) Vault, Recovery Key, auto-lock, Encrypted Locked Notes & `CredentialRecordEditor` (30s clipboard auto-clear), strict AI/RAG exclusion, client-side encrypted Firebase Backup (`18/18` test files, `61/61` tests) |

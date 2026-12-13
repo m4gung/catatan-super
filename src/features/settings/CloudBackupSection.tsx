@@ -57,6 +57,9 @@ export function CloudBackupSection() {
   );
   const [firebaseEmail, setFirebaseEmail] = useState('');
   const [firebasePassword, setFirebasePassword] = useState('');
+  const [firebasePassphrase, setFirebasePassphrase] = useState(() =>
+    typeof localStorage !== 'undefined' ? (localStorage.getItem('supernotes.fbPassphrase') ?? '') : ''
+  );
   const [firebaseSession, setFirebaseSession] = useState<StoredFirebaseSession | null>(() =>
     loadStoredFirebaseSession()
   );
@@ -420,8 +423,19 @@ export function CloudBackupSection() {
 
       {/* Firebase Cloud Backup & Restore */}
       <div className="space-y-3 rounded-xl border border-stone-200 p-4 text-xs dark:border-stone-800">
-        <div className="font-semibold text-stone-800 dark:text-stone-200">
-          Firebase Cloud Backup &amp; Restore
+        <div className="flex items-center justify-between gap-2">
+          <div className="font-semibold text-stone-800 dark:text-stone-200">
+            Firebase Cloud Backup &amp; Restore
+          </div>
+          <span
+            className={
+              firebasePassphrase.trim()
+                ? 'rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300'
+                : 'rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300'
+            }
+          >
+            {firebasePassphrase.trim() ? 'Client-Side AES-256-GCM' : 'Not Encrypted (Plaintext)'}
+          </span>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <input
@@ -445,6 +459,16 @@ export function CloudBackupSection() {
             className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 dark:border-stone-700 dark:bg-stone-800"
           />
         </div>
+        <input
+          type="password"
+          value={firebasePassphrase}
+          onChange={(e) => {
+            setFirebasePassphrase(e.target.value);
+            localStorage.setItem('supernotes.fbPassphrase', e.target.value);
+          }}
+          placeholder="Firebase E2EE Passphrase (recommended — encrypts payload before upload)"
+          className="w-full rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 dark:border-stone-700 dark:bg-stone-800"
+        />
 
         {!firebaseSession ? (
           <div className="space-y-2">
@@ -528,16 +552,21 @@ export function CloudBackupSection() {
               onClick={async () => {
                 try {
                   const activeSession = await getValidFirebaseSession();
-                    const res = await backupToFirebase({
-                      projectId: firebaseProjectId.trim(),
-                      apiKey: firebaseApiKey.trim(),
-                      userId: activeSession.userId,
-                      idToken: activeSession.idToken,
-                    });
+                    const res = await backupToFirebase(
+                      {
+                        projectId: firebaseProjectId.trim(),
+                        apiKey: firebaseApiKey.trim(),
+                        userId: activeSession.userId,
+                        idToken: activeSession.idToken,
+                      },
+                      firebasePassphrase
+                    );
                     const nextAuto = { ...fbAutoBackup, lastBackupAt: Date.now(), lastError: null };
                     setFbAutoBackup(nextAuto);
                     saveFirebaseAutoBackupState(nextAuto);
-                    setStatus(`Backed up ${res.noteCount} note(s) to Firebase Firestore.`);
+                    setStatus(
+                      `Backed up ${res.noteCount} note(s) to Firebase Firestore (${res.encrypted ? 'AES-256-GCM Encrypted' : 'Plaintext'}).`
+                    );
                 } catch (err) {
                   setStatus(err instanceof Error ? err.message : 'Firebase backup failed');
                 }
@@ -559,7 +588,8 @@ export function CloudBackupSection() {
                       userId: activeSession.userId,
                       idToken: activeSession.idToken,
                     },
-                    'merge-skip'
+                    'merge-skip',
+                    firebasePassphrase
                   );
                   setStatus(`Restored ${res.totalRestored} item(s) from Firebase.`);
                 } catch (err) {

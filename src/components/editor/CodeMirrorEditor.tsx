@@ -40,6 +40,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
+    const isSyncingExternalRef = useRef(false);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
     const onImageFilesRef = useRef(onImageFiles);
@@ -145,7 +146,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         cmPlaceholder(placeholder),
         EditorState.readOnly.of(readOnly),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          if (update.docChanged && !isSyncingExternalRef.current) {
             onChangeRef.current(update.state.doc.toString());
           }
         }),
@@ -214,9 +215,14 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       if (!view) return;
       const current = view.state.doc.toString();
       if (current !== value) {
-        view.dispatch({
-          changes: { from: 0, to: current.length, insert: value },
-        });
+        isSyncingExternalRef.current = true;
+        try {
+          view.dispatch({
+            changes: { from: 0, to: current.length, insert: value },
+          });
+        } finally {
+          isSyncingExternalRef.current = false;
+        }
       }
     }, [value]);
 
