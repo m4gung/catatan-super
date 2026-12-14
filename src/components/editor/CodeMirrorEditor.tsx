@@ -11,6 +11,7 @@ export interface CodeMirrorEditorHandle {
   wrapSelection: (before: string, after?: string, fallbackText?: string) => void;
   prefixLines: (prefix: string) => void;
   insertSnippet: (snippet: string) => void;
+  replaceSelection: (transform: (selected: string) => string | null) => boolean;
   undo: () => void;
   redo: () => void;
 }
@@ -89,6 +90,21 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
           selection: { anchor: to + snippet.length },
         });
         view.focus();
+      },
+      replaceSelection(transform) {
+        const view = viewRef.current;
+        if (!view) return false;
+        const { from, to } = view.state.selection.main;
+        if (from === to) return false;
+        const selected = view.state.sliceDoc(from, to);
+        const next = transform(selected);
+        if (next === null) return false;
+        view.dispatch({
+          changes: { from, to, insert: next },
+          selection: { anchor: from, head: from + next.length },
+        });
+        view.focus();
+        return true;
       },
       undo() {
         const view = viewRef.current;

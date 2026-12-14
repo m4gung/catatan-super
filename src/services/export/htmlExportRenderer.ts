@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { db } from '@/database/db';
 import { sanitizeFilename } from '@/services/diagramExportService';
 import { sanitizeSvgContent } from '@/services/imageService';
+import { tryFormatJson } from '@/services/jsonFormatService';
 import type { DocumentBlockNode, InlineRunNode } from './documentAst';
 
 export interface HtmlExportOptions {
@@ -62,20 +63,22 @@ async function blobToDataUri(blob: unknown, mimeType: string): Promise<string | 
 }
 
 const PRINT_CSS = `
+  * { box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; color: #1c1917; max-width: 840px; margin: 2rem auto; padding: 0 1.5rem; line-height: 1.7; }
   h1, h2, h3, h4, h5, h6 { color: #0c0a09; margin-top: 1.6em; margin-bottom: 0.5em; break-after: avoid; }
   h1 { border-bottom: 2px solid #f59e0b; padding-bottom: 0.35rem; }
   table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; break-inside: avoid; }
-  th, td { border: 1px solid #d6d3d1; padding: 0.5rem 0.75rem; text-align: left; }
+  th, td { border: 1px solid #d6d3d1; padding: 0.5rem 0.75rem; text-align: left; overflow-wrap: anywhere; }
   th { background: #fef3c7; font-weight: 600; }
-  pre { background: #1c1917; color: #f5f5f4; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; break-inside: avoid; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+  pre { background: #1c1917; color: #f5f5f4; padding: 0.9rem 1rem; border-radius: 0.5rem; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; line-height: 1.5; font-size: 0.85rem; tab-size: 2; }
+  pre code { white-space: inherit; word-break: inherit; overflow-wrap: inherit; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; overflow-wrap: anywhere; }
   blockquote { border-left: 4px solid #f59e0b; background: #fffbeb; padding: 0.5rem 1rem; margin: 1rem 0; font-style: italic; }
   figure { margin: 1.25rem 0; }
   img { max-width: 100%; height: auto; border-radius: 0.5rem; }
   .diagram { margin: 1.25rem 0; text-align: center; break-inside: avoid; }
   .page-break { page-break-before: always; }
-  @media print { body { margin: 0; max-width: none; } }
+  @media print { body { margin: 0; padding: 18px 22px; max-width: none; } }
 `;
 
 export async function generatePortableHtml(
@@ -120,7 +123,11 @@ export async function generatePortableHtml(
     } else if (node.type === 'math') {
       parts.push(`<pre class="math">${escapeHtml(node.expression)}</pre>`);
     } else if (node.type === 'code') {
-      parts.push(`<pre><code class="language-${escapeHtml(node.language)}">${escapeHtml(node.code)}</code></pre>`);
+      const lang = node.language.trim().toLowerCase();
+      const shouldPrettyJson = !lang || lang === 'json' || lang === 'jsonc';
+      const formattedCode = shouldPrettyJson ? (tryFormatJson(node.code) ?? node.code) : node.code;
+      const outLang = lang || (formattedCode !== node.code ? 'json' : '');
+      parts.push(`<pre><code class="language-${escapeHtml(outLang)}">${escapeHtml(formattedCode)}</code></pre>`);
     } else if (node.type === 'list') {
       const isOrdered = node.items[0]?.ordered;
       const tag = isOrdered ? 'ol' : 'ul';

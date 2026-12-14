@@ -42,6 +42,7 @@ import { CredentialRecordEditor } from '@/features/security/CredentialRecordEdit
 import { VaultGateModal } from '@/features/security/VaultGateModal';
 import { isNoteAllowedForAi } from '@/services/aiService';
 import { isImageFile } from '@/services/imageService';
+import { formatJsonInMarkdown, tryFormatJson } from '@/services/jsonFormatService';
 import { syncNoteLinks } from '@/services/knowledgeService';
 import { titleFromFilename } from '@/services/markdownService';
 import {
@@ -421,6 +422,18 @@ export function NoteEditorPanel() {
             ? 'max-w-6xl'
             : 'max-w-none';
 
+  const handleFormatJson = () => {
+    if (!note || isTrashed || isLockedAndSealed) return;
+    if ((editorMode === 'editor' || editorMode === 'split') && editorRef.current) {
+      const replacedSelection = editorRef.current.replaceSelection((sel) => tryFormatJson(sel));
+      if (replacedSelection) return;
+    }
+    const { formatted, changed } = formatJsonInMarkdown(content);
+    if (!changed) return;
+    setContent(formatted);
+    scheduleAutosave(note.id, title, formatted);
+  };
+
   return (
     <main
       onDragOver={(e) => {
@@ -702,13 +715,14 @@ export function NoteEditorPanel() {
 
       <div className="no-print">
         <NoteMetadataBar note={note} disabled={isTrashed} />
-        {editorMode !== 'preview' && !isTrashed && (
+        {editorMode !== 'preview' && !isTrashed && !isLockedAndSealed && (
           showToolbar ? (
             <MarkdownToolbar
               editorMode={editorMode}
               editorRef={editorRef}
               richEditorRef={richEditorRef}
               onOpenImageModal={() => setShowImageModal(true)}
+              onFormatJson={handleFormatJson}
               onHideToolbar={() => {
                 setShowToolbar(false);
                 localStorage.setItem('supernotes.showToolbar', 'false');

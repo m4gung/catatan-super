@@ -21,6 +21,19 @@ mod mac_touch_id {
             out_buf_len: c_int,
         ) -> c_int;
         fn sn_touch_id_clear_secret() -> c_int;
+        fn sn_export_html_to_pdf(html_utf8: *const c_char, output_path_utf8: *const c_char) -> c_int;
+    }
+
+    pub fn export_pdf(html: &str, output_path: &str) -> Result<(), String> {
+        let c_html = CString::new(html).map_err(|_| "Invalid HTML content".to_string())?;
+        let c_path =
+            CString::new(output_path).map_err(|_| "Invalid output file path".to_string())?;
+        let rc = unsafe { sn_export_html_to_pdf(c_html.as_ptr(), c_path.as_ptr()) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(format!("Failed to generate PDF on macOS (code {rc})."))
+        }
     }
 
     pub fn status() -> super::TouchIdStatus {
@@ -138,6 +151,21 @@ fn touch_id_disable() -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+async fn export_html_to_pdf(html: String, output_path: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(move || mac_touch_id::export_pdf(&html, &output_path))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (html, output_path);
+        Err("Native PDF export command is only used on macOS.".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -148,7 +176,8 @@ pub fn run() {
             touch_id_status,
             touch_id_enable,
             touch_id_unlock,
-            touch_id_disable
+            touch_id_disable,
+            export_html_to_pdf
         ])
         .run(tauri::generate_context!())
         .expect("error while running SuperNotes");

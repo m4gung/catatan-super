@@ -457,6 +457,35 @@ export async function downloadHtml(options: ExportDocumentOptions): Promise<void
   triggerBlobDownload(blob, `${sanitizeFilename(options.title)}.html`);
 }
 
+export async function downloadPdf(
+  options: ExportDocumentOptions
+): Promise<{ savedPath?: string; cancelled?: boolean }> {
+  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    (/mac/i.test(navigator.platform) || /macintosh/i.test(navigator.userAgent));
+
+  if (isTauri && isMac) {
+    const { save } = await import('@tauri-apps/plugin-dialog');
+    const outputPath = await save({
+      title: 'Save PDF Document',
+      defaultPath: `${sanitizeFilename(options.title)}.pdf`,
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+    });
+    if (!outputPath) {
+      return { cancelled: true };
+    }
+    const ast = parseMarkdownToDocumentAst(options.content);
+    const html = await generatePortableHtml(ast, options);
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('export_html_to_pdf', { html, outputPath });
+    return { savedPath: outputPath };
+  }
+
+  window.print();
+  return {};
+}
+
 export async function downloadHtmlZip(options: ExportDocumentOptions): Promise<void> {
   const ast = parseMarkdownToDocumentAst(options.content);
   const zipBlob = await generateHtmlZipPackage(ast, options);

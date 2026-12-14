@@ -16,6 +16,7 @@ import {
   downloadDocx,
   downloadHtml,
   downloadHtmlZip,
+  downloadPdf,
   downloadTxt,
   extractTableOfContents,
   triggerBlobDownload,
@@ -155,6 +156,24 @@ export function ExportPreviewModal({ title, content, onClose }: ExportPreviewMod
     orientation,
     marginMm,
     diagramSvgs,
+  };
+
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfMessage, setPdfMessage] = useState<string | null>(null);
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    setPdfMessage(null);
+    try {
+      const res = await downloadPdf(commonExportOptions);
+      if (res.savedPath) {
+        setPdfMessage(`PDF saved to ${res.savedPath}`);
+      }
+    } catch (err) {
+      setPdfMessage(err instanceof Error ? err.message : 'PDF export failed.');
+    } finally {
+      setExportingPdf(false);
+    }
   };
 
   const handleExportDocx = async () => {
@@ -445,13 +464,18 @@ export function ExportPreviewModal({ title, content, onClose }: ExportPreviewMod
               )}
               <button
                 type="button"
-                disabled={renderingDiagrams}
-                onClick={() => window.print()}
+                disabled={renderingDiagrams || exportingPdf}
+                onClick={() => void handleExportPdf()}
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-3 py-2 font-semibold text-white hover:bg-amber-600 disabled:opacity-60"
               >
                 <Printer className="h-4 w-4" />
-                Print / Save PDF
+                {exportingPdf ? 'Generating PDF...' : 'Print / Save PDF'}
               </button>
+              {pdfMessage && (
+                <p className="rounded-lg border border-stone-200 bg-stone-100 px-2.5 py-1.5 text-[11px] break-all text-stone-700 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200">
+                  {pdfMessage}
+                </p>
+              )}
               <button
                 type="button"
                 disabled={exportingDocx || renderingDiagrams}

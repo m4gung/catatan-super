@@ -1,5 +1,6 @@
 import {
   Bold,
+  Braces,
   Calculator,
   CheckSquare,
   ChevronUp,
@@ -46,6 +47,7 @@ interface MarkdownToolbarProps {
   editorRef: React.RefObject<CodeMirrorEditorHandle | null>;
   richEditorRef: React.RefObject<RichTextEditorHandle | null>;
   onOpenImageModal?: () => void;
+  onFormatJson?: () => void;
   onHideToolbar?: () => void;
 }
 
@@ -54,6 +56,7 @@ export function MarkdownToolbar({
   editorRef,
   richEditorRef,
   onOpenImageModal,
+  onFormatJson,
   onHideToolbar,
 }: MarkdownToolbarProps) {
   const isRich = editorMode === 'rich';
@@ -278,6 +281,17 @@ export function MarkdownToolbar({
             </button>
           );
         })}
+        {onFormatJson && (
+          <button
+            type="button"
+            title="Format JSON (pretty-print JSON in note or selection)"
+            aria-label="Format JSON"
+            onClick={onFormatJson}
+            className="rounded-[var(--ui-radius-sm)] p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <Braces className="h-4 w-4" />
+          </button>
+        )}
         {onOpenImageModal && (
           <button
             type="button"
